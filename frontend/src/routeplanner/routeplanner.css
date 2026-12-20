@@ -25,7 +25,8 @@
 .rp-drawer :is(button, select, input, textarea, [tabindex]):focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 /* trip form */
-.rp-trip { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)) minmax(260px, 1.6fr); gap: 12px; align-items: end; }
+.rp-trip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.rp-trip .rp-detour { grid-column: span 2; min-width: 300px; }
 .rp-trip label, .rp-filters label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
 .rp select, .rp input[type="date"], .rp input[type="time"], .rp-drawer select, .rp-drawer textarea {
   background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px; font: inherit; font-size: 13px; }
@@ -46,7 +47,7 @@
 .rp-side { display: flex; flex-direction: column; gap: 12px; }
 
 /* map */
-.rp-map { position: relative; background: #0A2218; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; }
+.rp-map { position: relative; background: var(--bg); border-radius: 10px; border: 1px solid var(--line); overflow: hidden; }
 [data-theme="light"] .rp-map { background: #EEF3EF; }
 .rp-map svg { display: block; width: 100%; height: auto; max-height: 64vh; }
 .rp-halo { fill: none; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.22; cursor: pointer; transition: opacity 0.2s, stroke-width 0.2s; }
@@ -63,7 +64,7 @@
 .rp-end rect { fill: var(--text); }
 .rp-end text { font: 700 2.5px var(--data); fill: var(--text); letter-spacing: 0.1px; }
 .rp-junction { cursor: pointer; outline: none; }
-.rp-junction circle { stroke: #0A2218; stroke-width: 0.5; }
+.rp-junction circle { stroke: var(--bg); stroke-width: 0.5; }
 .rp-junction[data-big="1"] circle:not(.rp-shared-ring) { stroke: #fff; stroke-width: 0.6; }
 .rp-junction text.big { font: 800 3px var(--sans); fill: #111; }
 .rp-junction text.small { font: 700 1.9px var(--sans); fill: #111; }
@@ -183,3 +184,14 @@
   .rp-timeline time { margin-left: 0; width: auto; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { .rp-drawer, .rp-halo { animation: none; transition: none; } }
+
+/* dataset switcher and real-data badges */
+.rp-dataset { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 2fr); gap: 12px; margin-bottom: 14px; }
+.rp-dataset label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.rp-demo-badge[data-real="1"] { background: #BAE6FD; color: #0C3B57; }
+.rp-demo-inline.real { background: #BAE6FD; color: #0C3B57; }
+.rp-map[data-real="1"] svg { max-height: 70vh; }
+.rp-jname.real { font-weight: 700; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 0.25px; }
+@media (max-width: 560px) { .rp-dataset { grid-template-columns: 1fr; } .rp-trip .rp-detour { grid-column: 1 / -1; min-width: 0; } }
+.rp-map[data-real="1"] .rp-sec-line[data-bg="1"] { opacity: 0.45; }
+.rp-banner.real { background: #BAE6FD; color: #0C3B57; margin-top: 12px; font-weight: 600; }

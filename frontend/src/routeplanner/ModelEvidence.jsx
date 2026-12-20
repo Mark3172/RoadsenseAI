@@ -5,18 +5,35 @@ const pct = (c) => (c.defined ? `${(c.share * 100).toFixed(1)}%` : "undefined");
 
 // M05: reproducible comparison table + one worked prediction, clearly labelled.
 export default function ModelEvidence() {
+  const [which, setWhich] = useState("leeds");
   const [res, setRes] = useState(null);
   useEffect(() => {
-    getModelComparison().then(setRes).catch(() => setRes(null));
-  }, []);
-  if (!res) return <p className="rp-sub">Loading comparison…</p>;
+    setRes(null);
+    getModelComparison(which).then(setRes).catch(() => setRes(null));
+  }, [which]);
+  const picker = (
+    <div className="sw-seg" role="group" aria-label="Which test">
+      {[["leeds", "Real: Leeds STATS19"], ["simulated", "Simulated rehearsal"]].map(([id, label]) => (
+        <button key={id} data-on={which === id ? "1" : "0"} aria-pressed={which === id} onClick={() => setWhich(id)}>{label}</button>
+      ))}
+    </div>
+  );
+  if (!res) return <div className="rp-evidence">{picker}<p className="rp-sub">Loading comparison…</p></div>;
   const ds = res.dataset;
   const w = res.worked_example;
 
   return (
     <div className="rp-evidence">
+      {picker}
       {ds.simulated && <p className="rp-banner">SIMULATED RESULTS. Generated data rehearses the test. It shows nothing about real roads, Yangon or safety benefit.</p>}
-      <h2>{res.question}</h2>
+      {!ds.simulated && (
+        <p className="rp-banner real">
+          REAL PUBLIC BENCHMARK (Great Britain). Leeds results stay separate and are never applied to Yangon. Sections are
+          200 m grid cells with at least one reported collision in 2021-2024, so the test is approximate. Route flags on the
+          Leeds sample still use the historical ranking until the model is retrained on those road sections.
+        </p>
+      )}
+      <h2 style={{ marginTop: 12 }}>{res.question}</h2>
       <dl className="rp-dl wide">
         <dt>Dataset</dt><dd>{ds.label} · {ds.origin} · {ds.licence}</dd>
         <dt>Coverage</dt><dd>{ds.coverage?.start} to {ds.coverage?.end}. {ds.section_note}</dd>
@@ -66,7 +83,10 @@ export default function ModelEvidence() {
         </>
       )}
       <ul className="rp-caveats">{res.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
-      <p className="rp-note">Reproduce: <code>python -m routeplanner.model.benchmark</code>. Public benchmark: <code>python -m routeplanner.model.benchmark --stats19 collisions.csv --district E08000025</code>.</p>
+      <p className="rp-note">
+        Reproduce: <code>python -m routeplanner.model.benchmark</code> (simulated) or{" "}
+        <code>python -m routeplanner.model.benchmark --stats19 dft-road-casualty-statistics-collision-2021.csv … -2024.csv --district E08000035 --out routeplanner/data/model_comparison_leeds.json</code> (Leeds).
+      </p>
     </div>
   );
 }

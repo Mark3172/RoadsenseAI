@@ -3,16 +3,17 @@
 import { readFileSync } from "node:fs";
 import { compareRoutes, hotspotLayer, siteSummary } from "./compare.js";
 
-const data = JSON.parse(readFileSync(new URL("./fictional_campus.json", import.meta.url), "utf8"));
+const load = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+const sets = { fictional: load("./fictional_campus.json"), leeds: load("./leeds_campus.json") };
 const calls = JSON.parse(process.argv[2]);
 const fns = {
-  compare: (...a) => compareRoutes(data, ...a),
-  layer: (...a) => hotspotLayer(data, ...a),
-  site: (...a) => siteSummary(data, ...a),
+  compare: (data, ...a) => compareRoutes(data, ...a),
+  layer: (data, ...a) => hotspotLayer(data, ...a),
+  site: (data, ...a) => siteSummary(data, ...a),
 };
-const out = calls.map(({ fn, args }) => {
+const out = calls.map(({ fn, args, data = "fictional" }) => {
   try {
-    return { ok: fns[fn](...args) };
+    return { ok: fns[fn](sets[data], ...args) };
   } catch (e) {
     return { error: e.constructor.name };
   }

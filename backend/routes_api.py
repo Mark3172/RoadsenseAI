@@ -145,8 +145,11 @@ def get_reviews(
 
 
 @router.get("/api/model/comparison")
-def model_comparison() -> dict:
-    res = datasets.model_comparison()
+def model_comparison(which: str = "simulated") -> dict:
+    try:
+        res = datasets.model_comparison(which)
+    except core.LookupError_ as exc:
+        raise HTTPException(404, str(exc).strip("'")) from exc
     if res is None:
         raise HTTPException(404, "No comparison yet. Run: python -m routeplanner.model.benchmark")
     return res

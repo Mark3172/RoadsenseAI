@@ -89,8 +89,17 @@ class RouteApiTests(unittest.TestCase):
 
     def test_datasets_and_model(self):
         ids = [d["id"] for d in self.c.get("/api/routes/datasets").json()["datasets"]]
-        self.assertEqual(ids, ["fictional-campus-v1", "simulated-benchmark-v1", "stats19-benchmark", "yangon-pilot"])
+        self.assertEqual(ids, ["fictional-campus-v1", "leeds-campus-real", "simulated-benchmark-v1", "stats19-benchmark", "yangon-pilot"])
         self.assertTrue(self.c.get("/api/model/comparison").json()["dataset"]["simulated"])
+        self.assertFalse(self.c.get("/api/model/comparison", params={"which": "leeds"}).json()["dataset"]["simulated"])
+        self.assertEqual(self.c.get("/api/model/comparison", params={"which": "x"}).status_code, 404)
+
+    def test_real_sample_compare(self):
+        body = {"origin": "hyde-park", "destination": "lgi", "depart": "2025-03-03T17:30:00+00:00",
+                "detour_minutes": 2, "dataset_id": "leeds-campus-real"}
+        j = self.c.post("/api/routes/compare", json=body).json()
+        self.assertEqual(j["dataset_kind"], "public_sample")
+        self.assertGreaterEqual(len(j["routes"]), 2)
 
     def test_network_has_no_crash_records(self):
         self.assertNotIn("history", self.c.get("/api/routes/network").json())

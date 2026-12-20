@@ -24,7 +24,7 @@ class ParityTests(unittest.TestCase):
                          "Run: python -m routeplanner.build_fictional")
 
     def test_other_offline_copies_match(self):
-        for name in ("datasets.json", "model_comparison.json"):
+        for name in ("datasets.json", "model_comparison.json", "model_comparison_leeds.json", "leeds_campus.json"):
             with self.subTest(name=name):
                 a = json.loads((ROOT / "routeplanner" / "data" / name).read_text(encoding="utf-8"))
                 b = json.loads((ROOT / "frontend" / "src" / "routeplanner" / name).read_text(encoding="utf-8"))
@@ -47,13 +47,22 @@ class ParityTests(unittest.TestCase):
         for site in ["Z", "W", "X", "S-C1-C2-2"]:
             calls.append({"fn": "site", "args": [site, {"time_band": "am_peak", "day_type": "weekday"}, "standard"]})
             calls.append({"fn": "site", "args": [site, {"weather": "rain", "severity": "slight"}, "missing_coverage"]})
+        leeds = json.loads((ROOT / "routeplanner" / "data" / "leeds_campus.json").read_text(encoding="utf-8"))
+        for r in {(r["origin"], r["destination"]) for r in leeds["routes"]}:
+            for t in ["08:15", "12:00", "17:30", "23:10"]:
+                for budget in [0, 1, 2, 5]:
+                    calls.append({"fn": "compare", "data": "leeds", "args": [*r, f"2025-03-03T{t}:00+00:00", budget, "standard"]})
+        calls.append({"fn": "compare", "data": "leeds", "args": ["lgi", "burley", "2025-03-03T08:15:00+00:00", 2, "standard"]})
+        calls.append({"fn": "compare", "data": "leeds", "args": ["hyde-park", "yangon", "2025-03-03T08:15:00+00:00", 2, "standard"]})
+        busiest = max({h["site_id"] for h in leeds["history"]}, key=lambda s: sum(h["site_id"] == s for h in leeds["history"]))
+        calls.append({"fn": "site", "data": "leeds", "args": [busiest, {"time_band": "pm_peak"}, "standard"]})
+        calls.append({"fn": "layer", "data": "leeds", "args": ["am_peak", "standard"]})
         out = json.loads(subprocess.check_output(["node", str(CLI), json.dumps(calls)], cwd=ROOT))
-        fns = {"compare": lambda *a: compare_routes(data, *a),
-               "layer": lambda *a: hotspot_layer(data, *a),
-               "site": lambda *a: site_summary(data, *a)}
+        sets = {"fictional": data, "leeds": leeds}
+        fns = {"compare": compare_routes, "layer": hotspot_layer, "site": site_summary}
         for call, js in zip(calls, out):
             with self.subTest(call=call):
-                self.assertEqual(fns[call["fn"]](*call["args"]), js.get("ok"))
+                self.assertEqual(fns[call["fn"]](sets[call.get("data", "fictional")], *call["args"]), js.get("ok"))
 
 
 if __name__ == "__main__":

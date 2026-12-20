@@ -85,6 +85,8 @@ def band_table(sites: Iterable[dict], band: str, uncovered: set[str] = frozenset
     out: dict[str, dict] = {}
     for rank, s in enumerate(covered):
         colour = "red" if rank < red else "orange" if rank < orange else "yellow" if rank < yellow else "green"
+        if float(s["forecast"][band]) <= 0:
+            colour = "green"  # a site with no reported crashes is never flagged, whatever its rank
         out[s["id"]] = {
             "band": colour,
             "label": BAND_LABELS[colour],
@@ -123,7 +125,7 @@ class Network:
             raise LookupError_(f"no road between {a} and {b}")
         # Travelling the edge backwards: reverse its sections.
         return {**e, "sections": list(reversed(e["sections"])),
-                "section_seconds": list(reversed(e["section_seconds"]))}
+                "section_seconds": list(reversed(e["section_seconds"])), "reversed": True}
 
     def candidate_routes(self, origin: str, destination: str, scenario: dict) -> list[dict]:
         """Fixed alternatives for the offline demo. A routing engine replaces this for real networks."""
@@ -135,6 +137,10 @@ class Network:
         closed = set(scenario.get("closed_routes", []))
         out = []
         for r in self.data["routes"]:
+            if "origin" in r:  # real networks: routes are listed per trip and never reversed (one-way streets)
+                if r["origin"] == origin and r["destination"] == destination and r["id"] not in closed:
+                    out.append(r)
+                continue
             path = r["path"]
             if path[0] == o["node"] and path[-1] == d["node"]:
                 if r["id"] not in closed:
@@ -182,12 +188,16 @@ def walk_route(net: Network, route: dict, depart: datetime, uncovered: set[str])
             stamp(a, t)
         e = net.edge(a, b)
         for sid, secs in zip(e["sections"], e["section_seconds"]):
+            geo = net.sites[sid].get("geometry")
+            if geo:
+                line.extend(list(reversed(geo)) if e.get("reversed") else geo)
             stamp(sid, t)
             if sites[-1]["band"] == "unknown" and not sites[-1]["repeat"]:
                 unknown_m += net.sites[sid]["length_m"]
             t += timedelta(seconds=secs)
         distance += e["length_m"]
-        line.append(net.data["nodes"][b])
+        if not any(net.sites[sid].get("geometry") for sid in e["sections"]):
+            line.append(net.data["nodes"][b])
 
     flags: list[str] = []
     for s in sites:
@@ -240,11 +250,16 @@ def compare_routes(
     candidates = net.candidate_routes(origin, destination, sc)
     if not candidates:
         supported = net.places[origin]["supported"] and net.places[destination]["supported"]
+        per_trip = any("origin" in r for r in net.data["routes"])
+        if not supported:
+            message = ("This place has no data in this sample." if per_trip else
+                       "This trip is outside the offline demo. Only Home to Campus is supported.")
+        elif per_trip:
+            message = "This offline sample only has routes for its listed trips. Pick one of them."
+        else:
+            message = "No route found for this trip. Edit the origin, destination or time."
         return {**base, "status": "none", "routes": [], "shared_sites": [], "choice": None,
-                "fastest_s": None, "budget_s": None,
-                "message": ("No route found for this trip. Edit the origin, destination or time."
-                            if supported else
-                            "This trip is outside the offline demo. Only Home to Campus is supported.")}
+                "fastest_s": None, "budget_s": None, "message": message}
 
     routes = [walk_route(net, r, dep, uncovered) for r in candidates]
     fastest = min(r["duration_s"] for r in routes)

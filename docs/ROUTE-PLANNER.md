@@ -35,6 +35,47 @@ dashboard calls the API and falls back to an identical JavaScript copy
 (`frontend/src/routeplanner/compare.js`) when the API is not running.
 `tests/test_route_parity.py` checks both give the same answers on 100+ trips.
 
+## Real public sample: University of Leeds area (UK)
+
+Pick **Data → Real sample: University of Leeds area (UK)** on the Safer Routes page.
+It runs the same route rules on real roads and real reported crashes:
+
+* **Roads:** Overture Maps transportation data (built from OpenStreetMap), release
+  2026-12-16.0, for Woodhouse and the edge of Leeds city centre. ODbL,
+  (c) OpenStreetMap contributors. One-way streets are respected.
+* **Crashes:** STATS19 reported injury collisions from the UK Department for Transport,
+  2021-2024, Open Government Licence v3.0. 1097 collisions fall in the area;
+  939 were matched to a junction (within 25 m) or road section (within 30 m),
+  158 were too far from a mapped road and are logged as unmatched.
+* **Trips:** Hyde Park Corner to Leeds General Infirmary, Burley Road to the
+  University of Leeds (Parkinson Building), and Leeds Arena to Hyde Park Corner,
+  each with up to three alternative routes. Drive times are estimates from road
+  class and speed limit (no live traffic).
+* **Flags:** top tenth of road sections and junctions by reported crashes per quarter in
+  2022-2024 in the same time band (the historical baseline). A site with no reported crash
+  is never flagged.
+
+Rebuild it with `pip install pyarrow shapely networkx` and
+`python -m routeplanner.build_real_sample` (downloads STATS19 and reads the Overture area
+from its public AWS bucket).
+
+### Model versus baseline on real Leeds records
+
+`python -m routeplanner.model.benchmark --stats19 <2021..2024 files> --district E08000035 --out routeplanner/data/model_comparison_leeds.json`
+
+| Test quarter | Model captured | Prior-year baseline |
+|---|---|---|
+| 2024-Q1 | 77 / 355 (21.7%) | 53 / 355 (14.9%) |
+| 2024-Q2 | 93 / 369 (25.2%) | 60 / 369 (16.3%) |
+| 2024-Q3 | 81 / 368 (22.0%) | 54 / 368 (14.7%) |
+| 2024-Q4 (final hold-out) | 97 / 371 (26.2%) | 58 / 371 (15.6%) |
+
+Same review budget for both: the top 10% of 200 m cells in each time band. The model
+captured more future reported crashes in every test quarter. The cells are those with at least
+one collision in 2021-2024 (no road network matched), so treat this as an approximate test.
+The Leeds route flags still use the historical ranking until the model is retrained on
+those road sections. None of this is applied to Yangon.
+
 ## Run the offline demo
 
 Same setup as the rest of RoadSense (see HOW-TO-PUSH-AND-RUN.md), plus one package:

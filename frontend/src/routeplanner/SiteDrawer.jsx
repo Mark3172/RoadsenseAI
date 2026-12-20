@@ -46,14 +46,14 @@ export default function SiteDrawer({ siteId, network, scenario, shared, routeIds
   useEffect(() => {
     setError(null);
     latest.current(
-      () => getSite(siteId, filters, scenario).catch((e) => ({ error: e.message })),
+      () => getSite(siteId, filters, scenario, network).catch((e) => ({ error: e.message })),
       (s) => (s.error ? setError(s.error) : setSummary(s)),
     );
-  }, [siteId, filters, scenario]);
+  }, [siteId, filters, scenario, network]);
 
   useEffect(() => {
     if (!reviewer) return;
-    listReviews(siteId).then(setReviews).catch(() => setReviews([]));
+    listReviews(siteId, network.dataset.id).then(setReviews).catch(() => setReviews([]));
   }, [siteId, reviewer]);
 
   useEffect(() => {
@@ -83,7 +83,7 @@ export default function SiteDrawer({ siteId, network, scenario, shared, routeIds
   const save = async () => {
     setSaveMsg(null);
     try {
-      const row = await saveReview({ siteId, action, reason });
+      const row = await saveReview({ siteId, action, reason, datasetId: network.dataset.id });
       setReviews((r) => [...r, row]);
       setReason("");
       setSaveMsg(row.source === "offline" ? "Saved on this computer (server offline)." : "Saved.");
@@ -109,7 +109,7 @@ export default function SiteDrawer({ siteId, network, scenario, shared, routeIds
           <h2 tabIndex={-1} ref={heading}>{site.name}</h2>
           <div className="rp-sub">
             {sh ? `Shared by ${listSites(routeIds)}` : site.kind === "junction" ? "Junction" : "Road section"}
-            {dataset.kind === "fictional" && <span className="rp-demo-inline">Fictional review card</span>}
+            {dataset.kind === "fictional" ? <span className="rp-demo-inline">Fictional review card</span> : <span className="rp-demo-inline real">Real STATS19 records</span>}
           </div>
         </div>
         <button className="rp-btn ghost" onClick={onClose}>Back to map</button>

@@ -5,10 +5,24 @@
 import data from "./fictional_campus.json";
 import registry from "./datasets.json";
 import modelComparison from "./model_comparison.json";
+import modelComparisonLeeds from "./model_comparison_leeds.json";
 import { compareRoutes, siteSummary, hotspotLayer, ACTIONS } from "./compare.js";
 
 export const NETWORK = data;
 export const REGISTRY = registry;
+
+// Datasets the planner can route on. The real sample is large, so it loads
+// only when picked (its own file in the build).
+export const ROUTABLE = REGISTRY.datasets.filter((d) => ["fictional", "public_sample"].includes(d.kind));
+const cache = { [data.dataset.id]: data };
+export async function loadNetwork(id) {
+  if (cache[id]) return cache[id];
+  if (id === "leeds-campus-real") {
+    cache[id] = (await import("./leeds_campus.json")).default;
+    return cache[id];
+  }
+  throw new Error(`Unknown dataset ${id}`);
+}
 
 class ApiError extends Error {
   constructor(status, detail) {
@@ -49,28 +63,30 @@ async function withFallback(remote, local) {
   }
 }
 
-export const compareTrip = (b) =>
+export const compareTrip = (b, net = data) =>
   withFallback(
-    () => call("/api/routes/compare", { method: "POST", body: JSON.stringify(b) }),
-    () => compareRoutes(data, b.origin, b.destination, b.depart, b.detour_minutes, b.scenario),
+    () => call("/api/routes/compare", { method: "POST", body: JSON.stringify({ ...b, dataset_id: net.dataset.id }) }),
+    () => compareRoutes(net, b.origin, b.destination, b.depart, b.detour_minutes, b.scenario),
   );
 
-export const getSite = (siteId, filters, scenario) => {
-  const q = new URLSearchParams({ scenario, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v && v !== "all")) });
+export const getSite = (siteId, filters, scenario, net = data) => {
+  const q = new URLSearchParams({
+    scenario, dataset_id: net.dataset.id,
+    ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v && v !== "all")),
+  });
   return withFallback(
     () => call(`/api/sites/${encodeURIComponent(siteId)}?${q}`),
-    () => siteSummary(data, siteId, filters, scenario),
+    () => siteSummary(net, siteId, filters, scenario),
   );
 };
 
-export const getLayer = (band, scenario) =>
-  withFallback(
-    () => call(`/api/routes/layer?band=${band}&scenario=${scenario}`),
-    () => hotspotLayer(data, band, scenario),
-  );
+// The layer is computed locally: it is the same rule as the API and the real
+// sample has thousands of sections, so there is no need for a round trip.
+export const getLayer = async (band, scenario, net = data) => ({ ...hotspotLayer(net, band, scenario), source: "local" });
 
-export const getModelComparison = () =>
-  withFallback(() => call("/api/model/comparison"), () => modelComparison);
+const COMPARISONS = { simulated: modelComparison, leeds: modelComparisonLeeds };
+export const getModelComparison = (which = "simulated") =>
+  withFallback(() => call(`/api/model/comparison?which=${which}`), () => COMPARISONS[which]);
 
 // ──────────────────────────────────────────────────────────────── reviews
 const LOCAL_KEY = "rs-route-reviews";
@@ -83,20 +99,20 @@ const readLocal = () => {
 };
 const REVIEWER = { "X-RoadSense-Role": "reviewer" };
 
-export async function saveReview({ siteId, action, reason }) {
+export async function saveReview({ siteId, action, reason, datasetId = data.dataset.id }) {
   if (!ACTIONS[action]) throw new Error("Choose investigate, defer or request data.");
   if (!reason.trim()) throw new Error("Add a reason.");
   try {
     const row = await call("/api/reviews", {
       method: "POST",
       headers: REVIEWER,
-      body: JSON.stringify({ site_id: siteId, action, reason, dataset_id: data.dataset.id }),
+      body: JSON.stringify({ site_id: siteId, action, reason, dataset_id: datasetId }),
     });
     return { ...row, source: "api" };
   } catch (e) {
     if (e instanceof ApiError) throw e;
     const row = {
-      id: Math.random().toString(16).slice(2, 14), dataset_id: data.dataset.id, site_id: siteId,
+      id: Math.random().toString(16).slice(2, 14), dataset_id: datasetId, site_id: siteId,
       action, reason: reason.trim(), reviewer: "reviewer", created: new Date().toISOString(), source: "offline",
     };
     localStorage.setItem(LOCAL_KEY, JSON.stringify([...readLocal(), row]));
@@ -104,11 +120,12 @@ export async function saveReview({ siteId, action, reason }) {
   }
 }
 
-export async function listReviews(siteId) {
+export async function listReviews(siteId, datasetId = data.dataset.id) {
   try {
-    return await call(`/api/reviews?site_id=${encodeURIComponent(siteId)}`, { headers: REVIEWER });
+    const rows = await call(`/api/reviews?site_id=${encodeURIComponent(siteId)}`, { headers: REVIEWER });
+    return rows.filter((r) => r.dataset_id === datasetId);
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    return readLocal().filter((r) => r.site_id === siteId);
+    return readLocal().filter((r) => r.site_id === siteId && r.dataset_id === datasetId);
   }
 }

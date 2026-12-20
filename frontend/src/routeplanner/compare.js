@@ -67,7 +67,8 @@ export function bandTable(sites, band, uncovered = new Set()) {
   const yellow = Math.max(orange, Math.floor(0.5 * n));
   const out = {};
   covered.forEach((s, rank) => {
-    const colour = rank < red ? "red" : rank < orange ? "orange" : rank < yellow ? "yellow" : "green";
+    let colour = rank < red ? "red" : rank < orange ? "orange" : rank < yellow ? "yellow" : "green";
+    if (!(s.forecast[band] > 0)) colour = "green"; // no reported crashes: never flagged
     out[s.id] = { band: colour, label: BAND_LABELS[colour], rank: rank + 1, of: n, expected: s.forecast[band], flagged: colour === "red" };
   });
   for (const s of sites) {
@@ -94,7 +95,7 @@ export class Network {
     if (e) return e;
     const r = this.edges[`${b}-${a}`];
     if (!r) throw new LookupFailure(`no road between ${a} and ${b}`);
-    return { ...r, sections: [...r.sections].reverse(), section_seconds: [...r.section_seconds].reverse() };
+    return { ...r, sections: [...r.sections].reverse(), section_seconds: [...r.section_seconds].reverse(), reversed: true };
   }
 
   candidateRoutes(origin, destination, scenario) {
@@ -105,6 +106,11 @@ export class Network {
     const closed = new Set(scenario.closed_routes || []);
     const out = [];
     for (const r of this.data.routes) {
+      if ("origin" in r) {
+        // real networks: routes are listed per trip and never reversed (one-way streets)
+        if (r.origin === origin && r.destination === destination && !closed.has(r.id)) out.push(r);
+        continue;
+      }
       const p = r.path;
       if (p[0] === o.node && p[p.length - 1] === d.node) {
         if (!closed.has(r.id)) out.push(r);
@@ -147,13 +153,15 @@ export function walkRoute(net, route, depart, uncovered) {
     if (net.sites[a] && a !== path[0]) stamp(a, t);
     const e = net.edge(a, b);
     e.sections.forEach((sid, k) => {
+      const geo = net.sites[sid].geometry;
+      if (geo) line.push(...(e.reversed ? [...geo].reverse() : geo));
       stamp(sid, t);
       const last = sites[sites.length - 1];
       if (last.band === "unknown" && !last.repeat) unknownM += net.sites[sid].length_m;
       t = addSeconds(t, e.section_seconds[k]);
     });
     distance += e.length_m;
-    line.push(net.data.nodes[b]);
+    if (!e.sections.some((sid) => net.sites[sid].geometry)) line.push(net.data.nodes[b]);
   }
 
   const flags = [];
@@ -226,11 +234,13 @@ export function compareRoutes(data, origin, destination, depart, detourMinutes, 
   const candidates = net.candidateRoutes(origin, destination, sc);
   if (!candidates.length) {
     const supported = net.places[origin].supported && net.places[destination].supported;
+    const perTrip = data.routes.some((r) => "origin" in r);
+    const message = !supported
+      ? perTrip ? "This place has no data in this sample." : "This trip is outside the offline demo. Only Home to Campus is supported."
+      : perTrip ? "This offline sample only has routes for its listed trips. Pick one of them."
+        : "No route found for this trip. Edit the origin, destination or time.";
     return {
-      ...base, status: "none", routes: [], shared_sites: [], choice: null, fastest_s: null, budget_s: null,
-      message: supported
-        ? "No route found for this trip. Edit the origin, destination or time."
-        : "This trip is outside the offline demo. Only Home to Campus is supported.",
+      ...base, status: "none", routes: [], shared_sites: [], choice: null, fastest_s: null, budget_s: null, message,
     };
   }
 
@@ -342,7 +352,7 @@ export function siteSummary(data, siteId, filters = {}, scenario = "standard") {
       filters_disabled: disabled, filters_ignored: ignored,
       total: k && picked.length > 0 && picked.length < k ? null : picked.length,
       by_severity: suppress(sev, k), by_time_band: suppress(count(picked, "time_band"), k),
-      by_vehicle: suppress(count(picked, "vehicle"), k), by_weather: suppress(weather, k),
+      by_vehicle: suppress(count(picked.filter((r) => r.vehicle), "vehicle"), k), by_weather: suppress(weather, k),
       min_group_size: k, note: "Observed reports only. Counts depend on traffic volume and reporting.",
     },
     forecast: {

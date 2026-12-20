@@ -106,7 +106,7 @@ def site_summary(data: dict, site_id: str, filters: dict | None = None, scenario
             "total": None if (k and 0 < len(picked) < k) else len(picked),
             "by_severity": _suppress(sev, k),
             "by_time_band": _suppress(Counter(r["time_band"] for r in picked), k),
-            "by_vehicle": _suppress(Counter(r["vehicle"] for r in picked), k),
+            "by_vehicle": _suppress(Counter(r["vehicle"] for r in picked if r.get("vehicle")), k),
             "by_weather": _suppress(weather, k),
             "min_group_size": k,
             "note": "Observed reports only. Counts depend on traffic volume and reporting.",

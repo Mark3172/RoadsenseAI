@@ -1,0 +1,224 @@
+{
+ "dataset": {
+  "id": "stats19-E08000035",
+  "kind": "public_benchmark",
+  "label": "STATS19 public benchmark, district E08000035 (Great Britain)",
+  "origin": "UK Department for Transport, STATS19 road safety open data",
+  "licence": "Open Government Licence v3.0",
+  "region": "Local authority district E08000035",
+  "coverage": {
+   "start": "2021-01-01",
+   "end": "2024-12-31"
+  },
+  "simulated": false,
+  "duplicates_removed": 0,
+  "unmatched_records": 0,
+  "section_note": "2433 cells of 200 m with at least one reported collision. No road network matched; traffic volume unknown."
+ },
+ "generated": "2026-12-20T12:50:03+00:00",
+ "question": "With the same review budget (top 10% of covered sections in each time band), does the model capture more next-quarter reported injury crashes than ranking by the prior year's count?",
+ "target": "Reported injury crashes per section and time band in the next quarter",
+ "model": "Gradient-boosted trees (scikit-learn HistGradientBoostingRegressor, Poisson loss)",
+ "features": [
+  "prior quarter count",
+  "prior 4 quarters count",
+  "long-run mean per quarter",
+  "all-band count, prior 4 quarters",
+  "time band",
+  "junction type",
+  "road class",
+  "log traffic volume (NaN if unknown)"
+ ],
+ "baseline": "Prior-year (previous 4 quarters) count, same section and time band",
+ "metric": "Test crashes on flagged sections / test crashes on all covered sections",
+ "review_share": 0.1,
+ "sections": 2433,
+ "time_bands": [
+  "night",
+  "am_peak",
+  "midday",
+  "pm_peak"
+ ],
+ "rows": [
+  {
+   "test_quarter": "2024-Q1",
+   "final_holdout": false,
+   "train_quarters": [
+    "2022-Q1",
+    "2023-Q3"
+   ],
+   "tune_quarter": "2023-Q4",
+   "params": {
+    "max_iter": 120,
+    "learning_rate": 0.08,
+    "max_depth": 2,
+    "min_samples_leaf": 80
+   },
+   "model": {
+    "captured": 77,
+    "total": 355,
+    "share": 0.2169,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "baseline": {
+    "captured": 53,
+    "total": 355,
+    "share": 0.1493,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "model_better": true
+  },
+  {
+   "test_quarter": "2024-Q2",
+   "final_holdout": false,
+   "train_quarters": [
+    "2022-Q1",
+    "2023-Q4"
+   ],
+   "tune_quarter": "2024-Q1",
+   "params": {
+    "max_iter": 150,
+    "learning_rate": 0.05,
+    "max_depth": 3,
+    "min_samples_leaf": 40
+   },
+   "model": {
+    "captured": 93,
+    "total": 369,
+    "share": 0.252,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "baseline": {
+    "captured": 60,
+    "total": 369,
+    "share": 0.1626,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "model_better": true
+  },
+  {
+   "test_quarter": "2024-Q3",
+   "final_holdout": false,
+   "train_quarters": [
+    "2022-Q1",
+    "2024-Q1"
+   ],
+   "tune_quarter": "2024-Q2",
+   "params": {
+    "max_iter": 150,
+    "learning_rate": 0.05,
+    "max_depth": 3,
+    "min_samples_leaf": 40
+   },
+   "model": {
+    "captured": 81,
+    "total": 368,
+    "share": 0.2201,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "baseline": {
+    "captured": 54,
+    "total": 368,
+    "share": 0.1467,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "model_better": true
+  },
+  {
+   "test_quarter": "2024-Q4",
+   "final_holdout": true,
+   "train_quarters": [
+    "2022-Q1",
+    "2024-Q2"
+   ],
+   "tune_quarter": "2024-Q3",
+   "params": {
+    "max_iter": 300,
+    "learning_rate": 0.03,
+    "max_depth": 4,
+    "min_samples_leaf": 60
+   },
+   "model": {
+    "captured": 97,
+    "total": 371,
+    "share": 0.2615,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "baseline": {
+    "captured": 58,
+    "total": 371,
+    "share": 0.1563,
+    "defined": true,
+    "flagged_sections": 972
+   },
+   "model_better": true
+  }
+ ],
+ "final_holdout": {
+  "test_quarter": "2024-Q4",
+  "final_holdout": true,
+  "train_quarters": [
+   "2022-Q1",
+   "2024-Q2"
+  ],
+  "tune_quarter": "2024-Q3",
+  "params": {
+   "max_iter": 300,
+   "learning_rate": 0.03,
+   "max_depth": 4,
+   "min_samples_leaf": 60
+  },
+  "model": {
+   "captured": 97,
+   "total": 371,
+   "share": 0.2615,
+   "defined": true,
+   "flagged_sections": 972
+  },
+  "baseline": {
+   "captured": 58,
+   "total": 371,
+   "share": 0.1563,
+   "defined": true,
+   "flagged_sections": 972
+  },
+  "model_better": true
+ },
+ "decision": {
+  "use_model": true,
+  "rule": "Use the model only if it captures a larger share than the prior-year ranking in every test quarter with a defined metric, including the final held-out quarter.",
+  "wins": 4,
+  "quarters_compared": 4,
+  "summary": "Model beat the historical ranking in 4 of 4 test quarters. Use the model ranking for flags."
+ },
+ "worked_example": {
+  "section": "2157_2175",
+  "time_band": "midday",
+  "quarter": "2024-Q4",
+  "features": {
+   "prior quarter count": 1.0,
+   "prior 4 quarters count": 4.0,
+   "long-run mean per quarter": 0.933,
+   "all-band count, prior 4 quarters": 9.0,
+   "time band": "midday",
+   "junction type": "other",
+   "road class": "local",
+   "log traffic volume (NaN if unknown)": null
+  },
+  "model_expected": 0.887,
+  "baseline_prior_year_count": 4,
+  "observed_in_test_quarter": 0
+ },
+ "caveats": [
+  "Predicted counts rank places for review. They are not anyone's personal crash probability.",
+  "Counts depend on traffic volume and on which crashes get reported.",
+  "Results from this dataset are not applied to any other region, including Yangon."
+ ]
+}

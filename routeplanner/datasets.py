@@ -35,11 +35,16 @@ def network(dataset_id: str = DEFAULT_DATASET) -> dict:
     if meta["kind"] == "authorised_local" and not meta["predictions_enabled"]:
         raise PredictionsDisabled(
             f"{meta['label']}: {meta['status']}. Local predictions stay disabled until coverage is checked.")
-    if meta["kind"] != "fictional" or not meta.get("file"):
+    if meta["kind"] not in ("fictional", "public_sample") or not meta.get("file"):
         raise PredictionsDisabled(f"{meta['label']} is an evaluation dataset, not a route network.")
     return _load(str(DATA_DIR / meta["file"]))
 
 
-def model_comparison() -> dict | None:
-    p = DATA_DIR / "model_comparison.json"
+COMPARISONS = {"simulated": "model_comparison.json", "leeds": "model_comparison_leeds.json"}
+
+
+def model_comparison(which: str = "simulated") -> dict | None:
+    if which not in COMPARISONS:
+        raise LookupError_(f"unknown comparison {which}")
+    p = DATA_DIR / COMPARISONS[which]
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
