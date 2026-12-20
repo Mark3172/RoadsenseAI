@@ -37,7 +37,10 @@ MODEL = {
     # downtown (within this radius of Sule Pagoda) is slower 07:00-19:59
     "downtown": {"lat": 16.7748, "lng": 96.1588, "radius_m": 2200, "factor": 0.85, "from_h": 7, "to_h": 19},
     "junction_delay_s": 8,
-    "bands": {"free": 0.75, "slow": 0.55},  # multiplier >= free: free flow; >= slow: slow; else busy
+    "bands": {"free": 0.75, "slow": 0.55, "heavy": 0.4},  # >= free: free flow; >= slow: slow; >= heavy: busy; else heavy
+    # patchiness: +/- 15% per road and hour (fixed pseudo-random), and 10% slower
+    # next to big junctions, only when the road is already slowed
+    "variation": {"spread": 0.15, "busy_junction": 0.9},
 }
 
 PLACES = [

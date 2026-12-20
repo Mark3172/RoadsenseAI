@@ -247,6 +247,9 @@
 .lt-time label b { color: var(--text); font-family: var(--data); }
 .lt-time input[type="range"] { accent-color: var(--gold); }
 .lt-via { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lt-map.leaflet-container { background: #0b1c35; font: inherit; }
-.lt-map .yt-tiles { filter: brightness(0.62) saturate(0.4) contrast(1.05); }
+.lt-map.leaflet-container { background: #e9ecef; font: inherit; }
+.lt-map[data-basemap="dark"].leaflet-container { background: #1b1b1b; }
+.lt-map[data-basemap="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.5); }
+.lt-basemap { position: absolute; top: 10px; right: 10px; z-index: 500; background: rgba(7, 20, 39, 0.88); }
+.yt-pin { background: none; border: 0; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .lt-map .leaflet-control-attribution { font-size: 10px; }

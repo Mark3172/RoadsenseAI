@@ -23,16 +23,45 @@ export function factor(model, cls, hour, weekend, mid) {
   return Math.max(0.2, Math.min(1, f));
 }
 
-export const band = (model, f) => (f >= model.bands.free ? "free" : f >= model.bands.slow ? "slow" : "busy");
-export const BAND_COLOURS = { free: "#22C55E", slow: "#F59E0B", busy: "#EF4444" };
-export const BAND_LABELS = { free: "Free flow", slow: "Slow", busy: "Busy" };
+export const band = (model, f) =>
+  f >= model.bands.free ? "free" : f >= model.bands.slow ? "slow" : f >= (model.bands.heavy ?? 0.4) ? "busy" : "heavy";
+// the familiar traffic-map palette: green, orange, red, dark red
+export const BAND_COLOURS = { free: "#34C759", slow: "#FF9F0A", busy: "#E5322D", heavy: "#8B1A1A" };
+export const BAND_LABELS = { free: "Free flow", slow: "Slow", busy: "Busy", heavy: "Heavy" };
+export const BANDS = ["free", "slow", "busy", "heavy"];
+
+// Stable pseudo-random number in [-1, 1] for an edge and hour, so traffic is
+// patchy like real streets but the same every time you look at that hour.
+function jitter(i, hour) {
+  let x = (i + 1) * 374761393 + (hour + 1) * 668265263;
+  x = (x ^ (x >>> 13)) * 1274126177;
+  x ^= x >>> 16;
+  return ((x >>> 0) / 4294967295) * 2 - 1;
+}
+
+function nodeDegree(data) {
+  if (data._deg) return data._deg;
+  const deg = new Uint8Array(data.nodes.length);
+  data.edges.forEach((e) => { deg[e.a]++; deg[e.b]++; });
+  Object.defineProperty(data, "_deg", { value: deg });
+  return deg;
+}
 
 /** Per-edge estimate for one hour: { f, band, seconds }. */
 export function estimate(data, hour, weekend) {
   const m = data.model;
-  return data.edges.map((e) => {
+  const v = m.variation || { spread: 0, busy_junction: 1 };
+  const deg = nodeDegree(data);
+  return data.edges.map((e, i) => {
     const mid = e.pts[Math.floor(e.pts.length / 2)];
-    const f = factor(m, e.cls, hour, weekend, mid);
+    let f = factor(m, e.cls, hour, weekend, mid);
+    if (f < 1) {
+      // patchy, like real traffic: up to +/- spread around the estimate, and
+      // queues near big junctions (4+ roads meeting) at busy times
+      f *= 1 + v.spread * jitter(i, hour);
+      if (Math.max(deg[e.a], deg[e.b]) >= 4) f *= v.busy_junction;
+      f = Math.max(0.2, Math.min(1, f));
+    }
     const free = Math.min(m.free_speed_kmh[e.cls] ?? 25, e.max || 999);
     return { f, band: band(m, f), seconds: e.len / ((free * f) / 3.6) };
   });

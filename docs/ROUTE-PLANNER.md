@@ -156,7 +156,9 @@ The estimate (`model` in `frontend/src/routeplanner/yangon_roads.json`, set in `
 | tertiary | 28 km/h | 60% |
 | unclassified | 22 km/h | 45% |
 
-Weekday speed multiplier on main roads by hour: 1.0 at night, 0.6 at 07:00, 0.5 at 08:00, about 0.75 midday, 0.6 at 16:00, 0.45 at 17:00, 0.5 at 18:00, back to 0.9 by 21:00. Weekends feel half the slow-down. Within 2.2 km of Sule Pagoda, 07:00-19:59 is a further 15% slower. Each junction adds 8 s. Colours: multiplier 0.75 or more is free flow, 0.55 or more is slow, below is busy.
+Weekday speed multiplier on main roads by hour: 1.0 at night, 0.6 at 07:00, 0.5 at 08:00, about 0.75 midday, 0.6 at 16:00, 0.45 at 17:00, 0.5 at 18:00, back to 0.9 by 21:00. Weekends feel half the slow-down. Within 2.2 km of Sule Pagoda, 07:00-19:59 is a further 15% slower. Each junction adds 8 s. To look like real traffic, each road gets a fixed pseudo-random +/-15% per hour and roads next to big junctions (4+ roads) are 10% slower, only when the road is already slowed. Colours: multiplier 0.75 or more is free flow (green), 0.55 or more is slow (orange), 0.4 or more is busy (red), below is heavy (dark red).
+
+Basemaps (free, no key): Street = OpenStreetMap tiles, Satellite = Esri World Imagery with Esri place labels, Dark = OpenStreetMap darkened. CARTO basemaps now need a key, so they are not used. Main roads always show; smaller roads appear from zoom 14.5.
 These are assumptions to be replaced by measured Yangon speeds when available; they are not crash risk. No Yangon crash-risk flags are shown until records are confirmed.
 
 Roads: Overture Maps transportation theme (OpenStreetMap contributors, ODbL), central Yangon (96.08-96.25 E, 16.76-16.92 N), motorway to unclassified, largest connected piece. Rebuild with `python -m routeplanner.build_yangon_traffic`.

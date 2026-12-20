@@ -4,7 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Panel } from "../ui.jsx";
 import data from "./yangon_roads.json";
-import { BAND_COLOURS, BAND_LABELS, estimate, nearestNode, routes as findRoutes } from "./yangonTraffic.js";
+import { BANDS, BAND_COLOURS, BAND_LABELS, estimate, nearestNode, routes as findRoutes } from "./yangonTraffic.js";
 
 // Estimated traffic for central Yangon on a free OpenStreetMap map.
 // No API key, no live data: road colours and times come from the RoadSense
@@ -14,7 +14,35 @@ const STORE = "rs-yangon-traffic-v1";
 const fmtMin = (s) => `${Math.max(1, Math.round(s / 60))} min`;
 const fmtKm = (m) => `${(m / 1000).toFixed(1)} km`;
 const fmtHour = (h) => `${String(h).padStart(2, "0")}:00`;
-const OTHER_ROUTE = "#7CC4FF";
+const OTHER_ROUTE = "#9AA8B8";
+const ROUTE_BLUE = "#1A73E8";
+
+// Free basemaps, no key: OpenStreetMap for streets, Esri World Imagery for satellite.
+const OSM = ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'];
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+const BASEMAPS = {
+  street: { label: "Street", layers: [OSM] },
+  satellite: {
+    label: "Satellite",
+    layers: [
+      [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, "Imagery &copy; Esri, Maxar, Earthstar Geographics"],
+      [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, "Labels &copy; Esri"],
+    ],
+  },
+  dark: { label: "Dark", layers: [OSM] }, // OpenStreetMap tiles, darkened in CSS
+};
+const MAIN = new Set(["motorway", "trunk", "primary", "secondary"]);
+// line width like a traffic map: thicker for big roads and when zoomed in
+const roadWeight = (cls, z) => (MAIN.has(cls) ? (cls === "secondary" ? 0.8 : 1) : 0.6) * Math.max(1.5, Math.min(7, (z - 10.5) * 1.3));
+
+const pinIcon = (end) => L.divIcon({
+  className: "yt-pin",
+  html: end
+    ? '<svg width="30" height="42" viewBox="0 0 30 42"><path d="M15 41C15 41 28 25 28 14.5A13 13 0 0 0 2 14.5C2 25 15 41 15 41Z" fill="#EA4335" stroke="#A52714" stroke-width="1.5"/><circle cx="15" cy="14.5" r="5" fill="#7A1B10"/></svg>'
+    : '<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="#fff" stroke="#5F6368" stroke-width="1.5"/><circle cx="11" cy="11" r="5" fill="#1A73E8"/></svg>',
+  iconSize: end ? [30, 42] : [22, 22],
+  iconAnchor: end ? [15, 41] : [11, 11],
+});
 
 // Current hour and weekday in Yangon (UTC+06:30), whatever the computer's time zone.
 function yangonNow() {
@@ -25,7 +53,7 @@ function yangonNow() {
 
 const load = () => {
   const now = yangonNow();
-  const base = { from: "uni", to: "sule", hour: now.hour, weekend: now.weekend };
+  const base = { from: "uni", to: "sule", hour: now.hour, weekend: now.weekend, basemap: "street" };
   try { return { ...base, ...JSON.parse(sessionStorage.getItem(STORE) || "{}") }; } catch { return base; }
 };
 
@@ -41,7 +69,7 @@ export default function YangonTraffic() {
 
   const est = useMemo(() => estimate(data, st.hour, st.weekend), [st.hour, st.weekend]);
   const share = useMemo(() => {
-    const tot = { free: 0, slow: 0, busy: 0 };
+    const tot = { free: 0, slow: 0, busy: 0, heavy: 0 };
     let all = 0;
     data.edges.forEach((e, i) => { tot[est[i].band] += e.len; all += e.len; });
     return Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v / all]));
@@ -62,13 +90,23 @@ export default function YangonTraffic() {
   const m = useRef(null);
   useEffect(() => {
     const map = L.map(el.current, { center: [16.82, 96.15], zoom: 13, preferCanvas: true, zoomSnap: 0.5 });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · traffic colours are RoadSense estimates',
-      className: "yt-tiles",
-    }).addTo(map);
+    const base = L.layerGroup().addTo(map);
     const renderer = L.canvas({ padding: 0.3 });
-    const roads = data.edges.map((e) => L.polyline(e.pts, { renderer, weight: e.cls === "primary" || e.cls === "trunk" ? 3.5 : 2.2, opacity: 0.9, interactive: false }).addTo(map));
+    const roads = data.edges.map((e) => L.polyline(e.pts, { renderer, opacity: 0.95, lineCap: "round", interactive: false }));
+    const roadLayer = L.layerGroup().addTo(map);
     const routeLayer = L.layerGroup().addTo(map);
+    const restyle = () => {
+      const z = map.getZoom();
+      roads.forEach((line, i) => {
+        const e = data.edges[i];
+        const show = MAIN.has(e.cls) || z >= 14.5;
+        if (show && !roadLayer.hasLayer(line)) roadLayer.addLayer(line);
+        if (!show && roadLayer.hasLayer(line)) roadLayer.removeLayer(line);
+        line.setStyle({ weight: roadWeight(e.cls, z) });
+      });
+    };
+    map.on("zoomend", restyle);
+    restyle();
     map.on("click", (ev) => {
       const which = pickRef.current;
       if (!which) return;
@@ -76,7 +114,8 @@ export default function YangonTraffic() {
       setSt((s) => ({ ...s, [which]: "pin" }));
       setPick(null);
     });
-    m.current = { map, roads, routeLayer, renderer, fitted: null };
+    map.attributionControl.addAttribution("Road data: OpenStreetMap via Overture · traffic colours are RoadSense estimates");
+    m.current = { map, roads, routeLayer, base, renderer, fitted: null };
     return () => { map.remove(); m.current = null; };
   }, []);
 
@@ -87,18 +126,30 @@ export default function YangonTraffic() {
   useEffect(() => {
     const g = m.current;
     if (!g) return;
+    g.base.clearLayers();
+    (BASEMAPS[st.basemap] || BASEMAPS.street).layers.forEach(([url, attribution]) =>
+      L.tileLayer(url, { maxZoom: 19, attribution, detectRetina: false }).addTo(g.base));
+    el.current.dataset.basemap = st.basemap;
+  }, [st.basemap]);
+
+  useEffect(() => {
+    const g = m.current;
+    if (!g) return;
     g.routeLayer.clearLayers();
     const ends = [a, b].map((n) => (n == null ? null : data.nodes[n]));
     (result || []).filter((r) => r.id !== selected).forEach((r) => {
-      L.polyline(r.path, { color: OTHER_ROUTE, weight: 6, opacity: 0.85 }).on("click", () => setSelected(r.id)).addTo(g.routeLayer);
+      L.polyline(r.path, { color: "#5F6B7A", weight: 9, opacity: 0.9 }).on("click", () => setSelected(r.id)).addTo(g.routeLayer);
+      L.polyline(r.path, { color: OTHER_ROUTE, weight: 6, opacity: 1 }).on("click", () => setSelected(r.id)).addTo(g.routeLayer);
     });
     const sel = result?.find((r) => r.id === selected);
     if (sel) {
-      L.polyline(sel.path, { color: "#0B1C35", weight: 12, opacity: 0.9, interactive: false }).addTo(g.routeLayer);
-      sel.pieces.forEach((p) => L.polyline(p.pts, { color: BAND_COLOURS[p.band], weight: 7, opacity: 1, interactive: false }).addTo(g.routeLayer));
+      // blue route with its traffic shown inside, like a navigation app
+      L.polyline(sel.path, { color: "#0B57D0", weight: 13, opacity: 1, interactive: false }).addTo(g.routeLayer);
+      L.polyline(sel.path, { color: ROUTE_BLUE, weight: 10, opacity: 1, interactive: false }).addTo(g.routeLayer);
+      sel.pieces.forEach((p) => p.band !== "free" && L.polyline(p.pts, { color: BAND_COLOURS[p.band], weight: 4, opacity: 1, interactive: false }).addTo(g.routeLayer));
     }
-    ends.forEach((p, i) => p && L.circleMarker(p, { radius: 9, color: "#fff", weight: 2, fillColor: i ? "#EF4444" : "#0EA5E9", fillOpacity: 1 })
-      .bindTooltip(i ? "Destination" : "Start").addTo(g.routeLayer));
+    ends.forEach((p, i) => p && L.marker(p, { icon: pinIcon(i === 1), keyboard: false })
+      .bindTooltip(i ? "Destination" : "Start", { direction: "top", offset: [0, i ? -36 : -10] }).addTo(g.routeLayer));
     const key = `${a}-${b}`;
     if (result?.length && g.fitted !== key) {
       g.map.fitBounds(L.latLngBounds(result.flatMap((r) => r.path)), { padding: [40, 40] });
@@ -153,9 +204,14 @@ export default function YangonTraffic() {
       <div className="lt-main">
         <div className="lt-map-wrap">
           <div className="lt-map" ref={el} aria-label="Map of central Yangon with estimated traffic on main roads" />
+          <div className="lt-basemap sw-seg" role="group" aria-label="Map style">
+            {Object.entries(BASEMAPS).map(([id, b]) => (
+              <button key={id} data-on={st.basemap === id ? "1" : "0"} aria-pressed={st.basemap === id} onClick={() => set({ basemap: id })}>{b.label}</button>
+            ))}
+          </div>
           <div className="lt-legend" aria-label="Estimated traffic colours">
-            {["free", "slow", "busy"].map((k) => <span key={k}><i style={{ background: BAND_COLOURS[k] }} /> {BAND_LABELS[k]} {Math.round(share[k] * 100)}%</span>)}
-            <span><i style={{ background: OTHER_ROUTE }} /> Other routes</span>
+            {BANDS.map((k) => <span key={k}><i style={{ background: BAND_COLOURS[k] }} /> {BAND_LABELS[k]} {Math.round(share[k] * 100)}%</span>)}
+            <span><i style={{ background: ROUTE_BLUE }} /> Your route</span>
           </div>
         </div>
 
@@ -174,12 +230,13 @@ export default function YangonTraffic() {
                 <span><small>Empty roads</small>{fmtMin(r.free_s)}</span>
                 <span><small>Distance</small>{fmtKm(r.distance_m)}</span>
               </span>
-              <span className="lt-bar" aria-label={`${Math.round(r.share.busy * 100)}% busy, ${Math.round(r.share.slow * 100)}% slow`}>
+              <span className="lt-bar" aria-label={`${Math.round((r.share.busy + r.share.heavy) * 100)}% busy, ${Math.round(r.share.slow * 100)}% slow`}>
                 <i style={{ width: `${r.share.free * 100}%`, background: BAND_COLOURS.free }} />
                 <i style={{ width: `${r.share.slow * 100}%`, background: BAND_COLOURS.slow }} />
                 <i style={{ width: `${r.share.busy * 100}%`, background: BAND_COLOURS.busy }} />
+                <i style={{ width: `${r.share.heavy * 100}%`, background: BAND_COLOURS.heavy }} />
               </span>
-              <span className="rp-sub">{Math.round(r.share.busy * 100)}% busy · {Math.round(r.share.slow * 100)}% slow</span>
+              <span className="rp-sub">{Math.round((r.share.busy + r.share.heavy) * 100)}% busy or heavy · {Math.round(r.share.slow * 100)}% slow</span>
             </button>
           ))}
           <p className="rp-sub">Roads: {data.dataset.roads}. Main roads only. Crash-risk flags for Yangon: not available until records are confirmed; see the Route planner tab for how they work.</p>
