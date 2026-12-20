@@ -9,6 +9,7 @@ import ObjectOverlay from "../components/ObjectOverlay.jsx";
 import { VIDEOS } from "../data.js";
 import { Panel, Tag, levelColor, fmtTtc } from "../ui.jsx";
 import { useSettingsCtx } from "../App.jsx";
+import { alertMessage } from "../lib/alerts.js";
 
 const mmss = (s) => {
   if (!Number.isFinite(s) || s < 0) return "00:00";
@@ -225,8 +226,8 @@ export default function IncidentReplay({ videos, initialVideoId }) {
     <>
       <h1 className="sw-h1">Incident Replay &amp; Investigation</h1>
       <p className="sw-sub">
-        Step through a detected incident frame by frame, compare the raw YOLO output against the
-        tracked output, and generate a report for the teacher's records.
+        Step through each detected incident frame by frame, see what was detected and which safety
+        rule fired, and download a report.
       </p>
 
       <div className="sw-cc-head" style={{ marginBottom: 18 }}>
@@ -342,7 +343,7 @@ export default function IncidentReplay({ videos, initialVideoId }) {
               <button key={i} className="sw-event" data-on={i === active ? "1" : "0"} onClick={() => seekTo(i)}>
                 <div className="sw-chip" style={{ background: levelColor(e.level) }}>{e.t}</div>
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="t sw-truncate">{e.label}</div>
+                  <div className="t sw-truncate">{alertMessage(e)}</div>
                   <div className="d sw-truncate">{e.object} · {e.distance_m} m · TTC {fmtTtc(e.ttc_s)}</div>
                 </div>
               </button>

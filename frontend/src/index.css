@@ -101,7 +101,7 @@ a { color: inherit; text-decoration: none; }
   position: sticky; top: 0; z-index: 30;
   display: flex; align-items: center; gap: 18px;
   min-height: 58px;
-  padding: 10px 2rem;
+  padding: 10px clamp(1rem, 2vw, 2rem);
   background: var(--topbar-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -123,7 +123,7 @@ a { color: inherit; text-decoration: none; }
 .rs-nav::-webkit-scrollbar { display: none; }
 .rs-nav button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 38px; padding: 8px 18px;
+  min-height: 36px; padding: 8px clamp(8px, 0.9vw, 14px);
   border-radius: 99px; white-space: nowrap;
   color: var(--muted); font-weight: 500; font-size: 13px; line-height: 1;
   border: 1px solid transparent;
@@ -133,8 +133,10 @@ a { color: inherit; text-decoration: none; }
 .rs-nav button[data-on="1"] {
   background: transparent; color: var(--gold); font-weight: 650;
 }
-.rs-nav button[data-on="1"]:hover { background: transparent; color: var(--gold); }
-.rs-nav-sep { width: 1px; height: 22px; background: var(--line); margin: 0 10px; flex-shrink: 0; }
+.rs-nav button[data-on="1"]:hover { background: var(--gold-soft); color: var(--gold); }
+.rs-nav-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; flex-shrink: 0; }
+.rs-nav button[data-on="1"] { background: var(--gold-soft); }
+.rs-nav { gap: 2px; }
 
 .sw-burger { display: none; }
 .sw-body { padding: 30px 32px 44px; flex: 1; max-width: 1320px; width: 100%; margin: 0 auto; }
@@ -988,3 +990,60 @@ a { color: inherit; text-decoration: none; }
 .sw-stackrows .t { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(148,163,184,0.10); }
 .sw-stackrows .t i { display: block; height: 100%; }
 .sw-stackrows b { font-family: var(--data); text-align: right; }
+
+/* ── Home: split hero with the 3D scene ── */
+.rs-home { display: flex; flex-direction: column; }
+.rs-hero { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr); gap: 34px; align-items: center;
+  margin: 4px 0 26px; }
+.rs-hero-copy h1 { margin: 14px 0 16px; font-size: clamp(2.1rem, 3.6vw, 3.2rem); line-height: 1.05; font-weight: 800;
+  letter-spacing: -0.02em; color: var(--text); }
+.rs-hero-copy h1 em { font-style: normal; background: linear-gradient(90deg, #7DD3FC, #38BDF8 60%, #0EA5E9);
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rs-hero-copy p { margin: 0 0 24px; font-size: 15.5px; line-height: 1.7; color: var(--muted); max-width: 54ch; }
+.rs-hero-copy .cta-row { justify-content: flex-start; }
+.cta--ghost { color: var(--muted); border: 1px solid transparent; }
+.cta--ghost:hover { color: var(--text); border-color: var(--line); }
+.rs-kicker { display: inline-flex; align-items: center; gap: 8px; font-family: var(--data); font-size: 11px;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--violet); padding: 6px 11px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--gold-soft); }
+.rs-kicker i { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.rs-hero-stage { position: relative; height: clamp(340px, 42vw, 520px); border-radius: 20px; overflow: hidden;
+  border: 1px solid var(--line-strong); background: radial-gradient(ellipse at 50% 30%, #0f2747 0%, #071427 70%);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.06), 0 30px 80px rgba(2, 10, 24, 0.7), 0 0 60px rgba(56, 189, 248, 0.12); }
+.rs-scene3d { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.rs-scene3d:active { cursor: grabbing; }
+.rs-scene3d canvas { width: 100% !important; height: 100% !important; display: block; }
+.rs-scene3d--loading { background: linear-gradient(110deg, transparent 30%, rgba(56, 189, 248, 0.06) 50%, transparent 70%);
+  background-size: 200% 100%; animation: rs-shimmer 1.4s linear infinite; }
+@keyframes rs-shimmer { to { background-position: -200% 0; } }
+.rs-stage-hud { position: absolute; pointer-events: none; font-family: var(--data); font-size: 10.5px; color: var(--muted);
+  padding: 6px 10px; border-radius: 8px; background: rgba(7, 20, 39, 0.72); border: 1px solid var(--line);
+  backdrop-filter: blur(6px); display: flex; gap: 10px; align-items: center; }
+.rs-stage-hud b { color: var(--gold); }
+.rs-stage-hud--tl { top: 12px; left: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.rs-stage-hud--bl { bottom: 12px; left: 12px; flex-wrap: wrap; }
+.rs-stage-hud--bl i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.rs-stage-hud--br { bottom: 12px; right: 12px; }
+
+.rs-statstrip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; margin-bottom: 30px;
+  border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--line); }
+.rs-statstrip div { background: var(--panel-gradient); padding: 18px 20px; }
+.rs-statstrip b { display: block; font-family: var(--data); font-size: 26px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+.rs-statstrip span { font-size: 12px; color: var(--muted); }
+
+.rs-steps { margin-bottom: 30px; }
+.rs-steps ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.rs-steps li { position: relative; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-gradient);
+  display: flex; flex-direction: column; gap: 6px; color: var(--gold); }
+.rs-steps li:not(:last-child)::after { content: ""; position: absolute; top: 50%; right: -9px; width: 6px; height: 6px;
+  border-top: 2px solid var(--gold-dim); border-right: 2px solid var(--gold-dim); transform: translateY(-50%) rotate(45deg); }
+.rs-steps .n { font-family: var(--data); font-size: 10px; color: var(--faint); letter-spacing: 0.1em; }
+.rs-steps b { color: var(--text); font-size: 14px; }
+.rs-steps small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.rs-feature-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+
+@media (max-width: 1100px) {
+  .rs-hero { grid-template-columns: 1fr; }
+  .rs-steps ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rs-statstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
