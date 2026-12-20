@@ -142,22 +142,22 @@ Burmese translation, alerts. Rebuild the fictional data with
 
 If the page says "Computed offline: the running API is an older version", the backend process was started before the route API existed: stop it and start it again.
 
-## Live traffic, Yangon Region (Google Maps)
+## Yangon traffic (estimated, free map)
 
-The first tab of Safer Routes, **Live traffic · Yangon**, shows a Google map of the Yangon Region with Google's live traffic layer (green free, orange slow, red jam).
-Pick a start and destination (quick picks, a typed address, or a pin on the map) and Google's Routes API compares up to three routes using traffic right now.
-Each route shows time in traffic, time with no traffic and how much of it is slow or jammed; the fastest is route A. Times refresh every 5 minutes while the tab is open.
+The first tab of Safer Routes, **Yangon traffic (estimated)**, shows central Yangon's main roads on a free OpenStreetMap map, coloured green (free flow), orange (slow) or red (busy) for the hour and day type you pick, plus up to three routes ranked by estimated drive time.
+No API key, no card and no live data. Google is the only provider with live Yangon traffic (TomTom's coverage list has no Myanmar), and storing Google traffic for reuse is not allowed by its terms, so this view estimates instead.
 
-This view is **traffic only**. It never shows crash-risk flags, because RoadSense has no confirmed Yangon crash records yet (`yangon-pilot` stays disabled).
-The crash-risk planner (fictional demo and Leeds real sample) is the second tab.
+The estimate (`model` in `frontend/src/routeplanner/yangon_roads.json`, set in `routeplanner/build_yangon_traffic.py`):
 
-Files: `frontend/src/routeplanner/LiveTraffic.jsx`, `frontend/src/routeplanner/googleMaps.js`.
+| Road type | Empty-road speed | Feels rush hour |
+|---|---|---|
+| trunk / primary | 45 / 40 km/h | fully |
+| secondary | 32 km/h | 80% |
+| tertiary | 28 km/h | 60% |
+| unclassified | 22 km/h | 45% |
 
-### Your Google Maps key
+Weekday speed multiplier on main roads by hour: 1.0 at night, 0.6 at 07:00, 0.5 at 08:00, about 0.75 midday, 0.6 at 16:00, 0.45 at 17:00, 0.5 at 18:00, back to 0.9 by 21:00. Weekends feel half the slow-down. Within 2.2 km of Sule Pagoda, 07:00-19:59 is a further 15% slower. Each junction adds 8 s. Colours: multiplier 0.75 or more is free flow, 0.55 or more is slow, below is busy.
+These are assumptions to be replaced by measured Yangon speeds when available; they are not crash risk. No Yangon crash-risk flags are shown until records are confirmed.
 
-1. In Google Cloud console, create a project with billing, and enable **Maps JavaScript API** and **Routes API**.
-2. Create an API key, restrict it to websites `http://localhost:5173/*` and `http://localhost:8000/*` (plus your deployed address), and to those two APIs.
-3. Copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_GOOGLE_MAPS_API_KEY=...`, then restart `npm run dev` or re-run `npm run build`. `.env.local` is git-ignored.
-   Or paste the key on the page; it is kept only in that browser's localStorage.
-
-The key is used by the browser only and is never sent to the RoadSense backend. Each route search is a billable Routes API call; the map and traffic layer are Maps JavaScript API map loads.
+Roads: Overture Maps transportation theme (OpenStreetMap contributors, ODbL), central Yangon (96.08-96.25 E, 16.76-16.92 N), motorway to unclassified, largest connected piece. Rebuild with `python -m routeplanner.build_yangon_traffic`.
+Files: `frontend/src/routeplanner/YangonTraffic.jsx` (Leaflet map), `yangonTraffic.js` (estimate and routing), `yangon_roads.json`.

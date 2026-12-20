@@ -239,3 +239,14 @@
 .lt-keyform { display: flex; gap: 10px; flex-wrap: wrap; }
 .lt-keyform .lt-input { flex: 1; min-width: 240px; }
 @media (max-width: 900px) { .lt-main { grid-template-columns: 1fr; } .lt-map { height: 420px; } }
+
+/* Yangon estimated traffic */
+.lt-live[data-est="1"] { background: #FDE68A; color: #5B3A00; }
+.lt-time { display: grid; gap: 8px; }
+.lt-time label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.lt-time label b { color: var(--text); font-family: var(--data); }
+.lt-time input[type="range"] { accent-color: var(--gold); }
+.lt-via { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-map.leaflet-container { background: #0b1c35; font: inherit; }
+.lt-map .yt-tiles { filter: brightness(0.62) saturate(0.4) contrast(1.05); }
+.lt-map .leaflet-control-attribution { font-size: 10px; }

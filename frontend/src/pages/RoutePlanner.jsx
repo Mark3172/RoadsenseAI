@@ -6,7 +6,7 @@ import { latestOnly, timeBand } from "../routeplanner/compare.js";
 import RouteMap, { Legend } from "../routeplanner/RouteMap.jsx";
 import SiteDrawer from "../routeplanner/SiteDrawer.jsx";
 import ModelEvidence, { DataSources } from "../routeplanner/ModelEvidence.jsx";
-import LiveTraffic from "../routeplanner/LiveTraffic.jsx";
+const YangonTraffic = React.lazy(() => import("../routeplanner/YangonTraffic.jsx"));
 import { BAND_COLOURS, ROUTE_COLOURS, clock, km, listSites, mins, plusMin } from "../routeplanner/format.js";
 import "../routeplanner/routeplanner.css";
 
@@ -288,21 +288,23 @@ export default function RoutePlanner() {
         <div>
           <h1 className="sw-h1">Safer Route Planner</h1>
           <p className="rp-sub">{st.tab === "live"
-            ? "Live traffic on Google Maps for the Yangon Region: see where roads are busy or free right now and which route is fastest."
+            ? "Where Yangon roads are usually busy or free at the hour you pick, and the quickest route. Free map, estimated traffic (not live)."
             : "Compare routes before a trip: fewest flagged sites within the extra time you accept. Flags mark places for review, not your personal crash risk."}</p>
         </div>
         {st.tab === "live"
-          ? <span className="rp-demo-badge static" data-real="1">Live · Google Maps</span>
+          ? <span className="rp-demo-badge static" data-real="1">Estimated · free map</span>
           : <span className="rp-demo-badge static" data-real={real ? "1" : "0"}>{real ? "Real public data" : "Fictional demo"}</span>}
       </div>
 
       <div className="sw-seg rp-tabs" role="tablist" aria-label="Route planner sections">
-        {[["live", "Live traffic · Yangon"], ["plan", "Route planner (crash risk)"], ["evidence", "Model evidence"], ["sources", "Data sources"]].map(([id, label]) => (
+        {[["live", "Yangon traffic (estimated)"], ["plan", "Route planner (crash risk)"], ["evidence", "Model evidence"], ["sources", "Data sources"]].map(([id, label]) => (
           <button key={id} role="tab" aria-selected={st.tab === id} data-on={st.tab === id ? "1" : "0"} onClick={() => set({ tab: id })}>{label}</button>
         ))}
       </div>
 
-      {st.tab === "live" && <LiveTraffic />}
+      {st.tab === "live" && (
+        <React.Suspense fallback={<p className="rp-sub" role="status">Loading the Yangon map…</p>}><YangonTraffic /></React.Suspense>
+      )}
       {st.tab === "evidence" && <Panel title="Can the model beat a historical ranking?"><ModelEvidence /></Panel>}
       {st.tab === "sources" && <Panel title="Data sources (kept separate)"><DataSources /></Panel>}
 

@@ -36,18 +36,21 @@ test("export holds aggregates only: no endpoints, times or record IDs", () => {
   for (const row of data.history) assert.ok(!html.includes(row.id) && !html.includes(row.date), row.id);
 });
 
-test("Google live traffic: polyline decode and route ranking by time in traffic", async () => {
-  const { decodePolyline, toRoutes } = await import("./googleMaps.js");
-  assert.deepEqual(decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@"), [
-    { lat: 38.5, lng: -120.2 }, { lat: 40.7, lng: -120.95 }, { lat: 43.252, lng: -126.453 },
-  ]);
-  const poly = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
-  const rs = toRoutes({ routes: [
-    { duration: "1680s", staticDuration: "1260s", distanceMeters: 8400, polyline: { encodedPolyline: poly },
-      travelAdvisory: { speedReadingIntervals: [{ endPolylinePointIndex: 1, speed: "TRAFFIC_JAM" }, { startPolylinePointIndex: 1, endPolylinePointIndex: 2, speed: "NORMAL" }] } },
-    { duration: "1500s", staticDuration: "1380s", distanceMeters: 9100, polyline: { encodedPolyline: poly } },
-  ] });
-  assert.deepEqual(rs.map((r) => [r.id, r.traffic_s, r.delay_s]), [["A", 1500, 120], ["B", 1680, 420]]);
-  assert.ok(rs[1].jamShare > 0 && rs[1].jamShare < 1);
-  assert.equal(rs[0].jamShare, 0);
+test("Yangon estimated traffic: rush hour is slower than night, routes stay connected", async () => {
+  const { routes, estimate, factor } = await import("./yangonTraffic.js");
+  const data = JSON.parse(readFileSync(new URL("./yangon_roads.json", import.meta.url)));
+  const m = data.model;
+  assert.ok(factor(m, "primary", 17, false) < factor(m, "primary", 17, true));
+  assert.ok(factor(m, "primary", 17, false) < factor(m, "tertiary", 17, false));
+  assert.equal(factor(m, "primary", 3, false), 1);
+  const place = (id) => data.places.find((p) => p.id === id).node;
+  const peak = routes(data, place("uni"), place("sule"), 17, false);
+  const night = routes(data, place("uni"), place("sule"), 2, false);
+  assert.ok(peak.length >= 1 && night.length >= 1);
+  assert.ok(peak[0].seconds > night[0].seconds * 1.3, `${peak[0].seconds} vs ${night[0].seconds}`);
+  assert.ok(peak[0].distance_m > 4000 && peak[0].distance_m < 12000, String(peak[0].distance_m));
+  assert.deepEqual(peak.map((r) => r.id), ["A", "B", "C"].slice(0, peak.length));
+  assert.ok(estimate(data, 17, false).some((e) => e.band === "busy"));
+  // every place can reach every other place
+  for (const a of data.places) for (const b of data.places) if (a !== b) assert.ok(routes(data, a.node, b.node, 8, false).length, `${a.id}->${b.id}`);
 });
