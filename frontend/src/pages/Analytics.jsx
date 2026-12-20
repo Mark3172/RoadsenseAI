@@ -239,7 +239,7 @@ export default function Analytics({ videos }) {
                 ))}
               </div>
               <div className="sw-note" style={{ marginTop: 10 }}>
-                Before = unassisted driving, after = with Safeway alerts. Figures are a modelled
+                Before = unassisted driving, after = with RoadSense alerts. Figures are a modelled
                 projection for this benchmark, not a measured field trial.
               </div>
             </Panel>

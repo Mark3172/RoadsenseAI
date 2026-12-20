@@ -4,6 +4,7 @@ import { getAlerts, alertAction } from "../api.js";
 import { playAlertSound } from "../sound.js";
 import { Panel, Tag, levelColor, fmtTtc } from "../ui.jsx";
 import { useSettingsCtx } from "../App.jsx";
+import { alertMessage } from "../lib/alerts.js";
 
 const GROUPS = [
   { key: "CRITICAL", label: "Critical", icon: CircleDot },
@@ -109,7 +110,7 @@ export default function AlertCenter({ videos }) {
                    <span className="time">{String(a.video_title || "Unknown clip").split("—")[0]} · {a.time || "--:--"}</span>
                   {a.status !== "open" && <span className="st" data-s={a.status}>{a.status}</span>}
                 </div>
-                <div className="t sw-truncate">{a.label}</div>
+                <div className="t sw-truncate">{alertMessage(a)}{Number.isFinite(+a.distance_m) && a.distance_m !== null ? ` (${(+a.distance_m).toFixed(1)} m)` : ""}</div>
                 <div className="d sw-truncate">
                   {a.object} · {a.distance_m} m · TTC {fmtTtc(a.ttc_s)} · {Math.round(a.confidence * 100)}% conf
                   {a.assignee && <span className="ass"> → {a.assignee}</span>}

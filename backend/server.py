@@ -1,4 +1,4 @@
-"""Safeway AI live backend — FastAPI application.
+"""RoadSense AI live backend — FastAPI application.
 
 Run from the repo root:
     uvicorn backend.server:app --port 8000
@@ -52,7 +52,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "frontend" / "dist"
 PUBLIC_VIDEOS = ROOT / "frontend" / "public" / "videos"
 
-app = FastAPI(title="Safeway AI Live Backend", version="2.0.0")
+app = FastAPI(title="RoadSense AI Live Backend", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

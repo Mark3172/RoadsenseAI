@@ -58,7 +58,7 @@ measure real accuracy. Segmentation costs ~130 ms per frame on CPU and a few ms 
 
 Results are written to `output/` and incident snapshots to `output/incidents/`.
 
-### Frontend (Safeway AI dashboard) — live demo
+### Frontend (RoadSense AI dashboard) — live demo
 
 The **Live Detection** page draws the segmentation over the raw camera video as a vector layer: drivable road, glowing lane markings and your own lane (gradient fill that turns red on drift), with toggles for each layer and a lane-position gauge. The data comes from `output/<clip>_lanes.json` (served at `GET /api/videos/{id}/lanes`).
 
@@ -118,7 +118,7 @@ models/best.pt              custom road-damage model
 models/pothole_yolo11n.pt   pothole detector (AGPL-3.0, see models/README.md)
 models/yolopv2_seg_fp16.onnx  road segmentation model (see models/README.md)
 backend/                    FastAPI live backend (server, data, Prolog engine, feed, benchmark)
-frontend/                   React/Vite dashboard (Safeway AI, 9 pages)
+frontend/                   React/Vite dashboard (RoadSense AI, 10 pages)
   src/data.js               editable constants (emergency numbers, levels)
   src/videos.generated.js   auto-generated static fallback data (do not edit)
   src/pages/                the 9 dashboard pages

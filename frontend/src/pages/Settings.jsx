@@ -56,7 +56,7 @@ export default function SettingsPage({ videos }) {
               <RotateCcw size={14} /> Reset all settings
             </button>
             <div className="sw-engine" style={{ marginTop: 14 }}>
-              <div className="row"><span>System</span><b>Safeway AI v2.0</b></div>
+              <div className="row"><span>System</span><b>RoadSense AI v2.0</b></div>
               <div className="row"><span>Detection</span><b>{newestPipeline(videos) || "YOLO26s + road-damage best.pt"}</b></div>
               <div className="row"><span>Distance</span><b>Auto ground-plane calibration from the lane</b></div>
               <div className="row"><span>Reasoning</span><b>SWI-Prolog expert system</b></div>

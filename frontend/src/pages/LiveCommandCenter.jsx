@@ -14,6 +14,7 @@ import { Panel, Tag, levelColor, levelHue, fmtTtc } from "../ui.jsx";
 import MetricCard from "../components/MetricCard.jsx";
 import RiskIndicator from "../components/RiskIndicator.jsx";
 import AlertFeed from "../components/AlertFeed.jsx";
+import { groupAlerts } from "../lib/alerts.js";
 import { useSettingsCtx } from "../App.jsx";
 
 const mmss = (s) => {
@@ -252,8 +253,9 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
       .flatMap((v) => (Array.isArray(v.events) ? v.events : []).map((e) => ({ ...e, vkey: `${v.id}-${e.t}`, video_title: v.title || "" })))
       .filter((e) => e.level === "WARNING" || e.level === "CRITICAL");
     if (feed?.alert && !list.some((a) => a.vkey === feed.alert.id)) list.unshift({ ...feed.alert, vkey: feed.alert.id });
-    return list.slice(0, 8);
+    return list.slice(0, 60);
   }, [all, feed?.alert]);
+  const alertGroups = useMemo(() => groupAlerts(alertsList), [alertsList]);
 
   const overlayRows = useMemo(
     () => placeLabels([...synced.rows].sort((a, b) => (b.risk === "CRITICAL") - (a.risk === "CRITICAL"))),
@@ -267,13 +269,13 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
         <div>
           <h1 className="sw-h1">Live Command Center</h1>
           <p className="sw-sub">
-            The detection pipeline as a live feed. Replays the real recorded detections from the
-            last pipeline run — this is what the driver sees in the moment.
+            A frame-by-frame replay of the last pipeline run on this clip, showing what the system
+            detected and decided at each moment.
           </p>
         </div>
         <div className="sw-cc-actions">
           <span className="sw-livebadge" data-mode={mode}>
-            <RadioTower size={12} /> {mode === "live" ? "LIVE FEED" : mode === "sim" ? "LOCAL MIRROR" : "CONNECTING"}
+            <RadioTower size={12} /> {mode === "connecting" ? "CONNECTING" : "REPLAY OF LAST RUN"}
           </span>
           <label className="sw-select">
             <span>Source</span>
@@ -419,11 +421,11 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
             </div>
           </Panel>
 
-          <Panel title="Latest alerts" right={<span className="sw-eyebrow">{alertsList.length} open</span>}>
+          <Panel title="Latest alerts" right={<span className="sw-eyebrow">{Math.min(8, alertGroups.length)} shown</span>}>
             <AlertFeed alerts={alertsList} empty="No recent alerts — all clear." />
           </Panel>
 
-          <Panel title="Live feed engine" right={<span className="sw-eyebrow">v2.0</span>}>
+          <Panel title="Detection engine" right={<span className="sw-eyebrow">v2.0</span>}>
             <div className="sw-engine">
               <div className="row"><span>Detector</span><b>{detectorLabel(video?.models)}</b></div>
               <div className="row"><span>Road model</span><b>{video?.models?.segmentation ? "YOLOPv2 pixel segmentation" : "Classic edge lanes"}</b></div>

@@ -27,7 +27,7 @@ export default function TopNav({ groups, page, onGo, open, onToggleMenu }) {
       <div className="rs-brand">
         <div className="sw-crest" aria-hidden="true"><Radar size={18} /></div>
         <div className="rs-brand-name">
-          <b>Safeway AI</b>
+          <b>RoadSense AI</b>
           <small>Road Safety AI</small>
         </div>
       </div>
