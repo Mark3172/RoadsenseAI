@@ -120,7 +120,7 @@ export default function App() {
           <div className="sw-page" key={page}>
             <SafetyErrorBoundary>
               {page === "home" && <Home videos={videos} onNavigate={go} />}
-              {page === "command" && <LiveCommandCenter videos={videos} initialVideoId={focusVideo} />}
+              {page === "command" && <LiveCommandCenter videos={videos} initialVideoId={focusVideo} onNavigate={go} />}
               {page === "analyze" && (
                 <AnalyzeVideo
                   onVideosChanged={reloadVideos}

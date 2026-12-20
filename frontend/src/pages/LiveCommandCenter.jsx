@@ -110,7 +110,7 @@ function RouteSchematic({ ring, state }) {
   );
 }
 
-export default function LiveCommandCenter({ videos, initialVideoId }) {
+export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }) {
   const all = Array.isArray(videos) && videos.length ? videos : VIDEOS;
   const [videoId, setVideoId] = useState(
     all.some((v) => v.id === initialVideoId) ? initialVideoId : all[0]?.id,
@@ -339,6 +339,12 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
               />
               {videoError && <div className="sw-empty"><div>Video unavailable</div><small>Both raw and processed clips could not be loaded. The backend may be offline.</small></div>}
               {!videoError && !usingProcessed && !(video?.raw || RAW[video?.id]) && <div className="sw-empty"><div>Raw video unavailable</div><small>Backend offline or the original clip could not be decoded.</small></div>}
+              {videoReady && !lanes && video && (
+                <div className="sw-lane-missing" role="note">
+                  <b>No lane tracking for this clip yet.</b> It was analysed before lane tracking was added.
+                  {onNavigate && <button type="button" onClick={() => onNavigate("analyze")}>Re-analyze it</button>}
+                </div>
+              )}
               {videoReady && laneSample && anyLayer && <RoadLayer sample={laneSample} show={layers} />}
               {videoReady && laneSample && <LaneGauge sample={laneSample} />}
               {videoReady && showOverlay && !usingProcessed && markStyle === "adas" && <ObjectOverlay rows={synced.rows} style="adas" />}

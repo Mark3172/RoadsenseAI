@@ -1,30 +1,37 @@
 {
   "video": "road_video_2.mp4.MP4",
   "frames": 834,
-  "total_detections": 3363,
+  "source_width": 848,
+  "source_height": 476,
+  "processing_width": 848,
+  "processing_height": 476,
+  "source_fps": 29.987415,
+  "duration_s": 27.812,
+  "total_detections": 5295,
   "risk_counts": {
-    "SAFE": 2796,
-    "CAUTION": 249,
-    "WARNING": 166,
-    "CRITICAL": 152
+    "SAFE": 5027,
+    "CAUTION": 195,
+    "WARNING": 70,
+    "CRITICAL": 3
   },
   "object_counts": {
-    "car": 2946,
-    "motorcycle": 21,
-    "person": 8,
-    "truck": 225,
-    "bus": 158,
-    "stop sign": 5
+    "car": 4444,
+    "motorcycle": 79,
+    "person": 47,
+    "truck": 702,
+    "traffic light": 11,
+    "bus": 12
   },
-  "incidents": 41,
-  "minimum_ttc_s": 0.325,
-  "processing_seconds": 240.13,
-  "average_processing_fps": 3.49,
+  "incidents": 5,
+  "minimum_ttc_s": 0.332,
+  "processing_seconds": 187.58,
+  "average_processing_fps": 4.53,
   "detection_interval": 1,
   "low_light_frames": 0,
   "night_video": false,
   "limitations": "Distance and TTC are monocular estimates and require camera calibration.",
   "distance_methods_used": [
+    "lane_ground",
     "width_fallback"
   ],
   "calibration": {
@@ -39,33 +46,33 @@
   "pipeline": {
     "max_read_queue": 8,
     "max_result_queue": 0,
-    "inference_avg_s": 0.2877,
+    "inference_avg_s": 0.2248,
     "dropped_frames": 0
   },
   "triggered_rule_counts": {
-    "object_at_safe_distance": 591,
-    "object_outside_vehicle_lane": 2205,
-    "caution_object_in_vehicle_lane": 249,
-    "vehicle_following_distance": 166,
-    "brake_now_object_too_close": 152
+    "object_outside_vehicle_lane": 4843,
+    "object_at_safe_distance": 184,
+    "caution_object_in_vehicle_lane": 195,
+    "vehicle_following_distance": 70,
+    "brake_now_object_too_close": 3
   },
   "decision_source_counts": {
-    "prolog": 3363
+    "prolog": 5295
   },
   "triggered_rule_examples": {
-    "object_at_safe_distance": "Object is at a safe distance.",
     "object_outside_vehicle_lane": "Object is outside the vehicle lane and not an immediate collision threat.",
+    "object_at_safe_distance": "Object is at a safe distance.",
     "caution_object_in_vehicle_lane": "Object detected in vehicle lane; exercise caution.",
     "vehicle_following_distance": "Reduce speed and increase following distance to maintain a safe gap.",
     "brake_now_object_too_close": "Object detected very close; immediate braking advised."
   },
   "rule_conflicts": {
-    "detections_with_conflicts": 2772,
+    "detections_with_conflicts": 5111,
     "overridden_rule_counts": {
-      "object_at_safe_distance": 2772,
-      "generic_warning": 318,
-      "caution_object_in_vehicle_lane": 318,
-      "vehicle_following_distance": 152
+      "object_at_safe_distance": 5111,
+      "generic_warning": 73,
+      "caution_object_in_vehicle_lane": 73,
+      "vehicle_following_distance": 3
     },
     "rule_priorities": {
       "brake_immediately_person_ahead": 100,
@@ -85,7 +92,7 @@
     "examples": [
       {
         "object": "car",
-        "frame": 61,
+        "frame": 94,
         "winner": {
           "rule_id": "brake_now_object_too_close",
           "risk": "CRITICAL",
@@ -125,7 +132,7 @@
       },
       {
         "object": "car",
-        "frame": 84,
+        "frame": 95,
         "winner": {
           "rule_id": "brake_now_object_too_close",
           "risk": "CRITICAL",
@@ -165,367 +172,7 @@
       },
       {
         "object": "car",
-        "frame": 85,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 91,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 92,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 93,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 97,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 98,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 99,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 100,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "car",
-        "frame": 117,
-        "winner": {
-          "rule_id": "brake_now_object_too_close",
-          "risk": "CRITICAL",
-          "priority": 90,
-          "explanation": "Object detected very close; immediate braking advised."
-        },
-        "overridden": [
-          {
-            "rule_id": "vehicle_following_distance",
-            "risk": "WARNING",
-            "priority": 60,
-            "explanation": "Reduce speed and increase following distance to maintain a safe gap.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
-      },
-      {
-        "object": "truck",
-        "frame": 117,
+        "frame": 96,
         "winner": {
           "rule_id": "brake_now_object_too_close",
           "risk": "CRITICAL",
@@ -564,5 +211,72 @@
         ]
       }
     ]
+  },
+  "tracking": {
+    "method": "bytetrack",
+    "low_confidence_floor": 0.15
+  },
+  "distance_calibration": {
+    "method": "auto_lane_ground",
+    "horizon_y": 269.6,
+    "horizon_samples": 120,
+    "horizon_source": "lane",
+    "scale_px_m": 1100.8,
+    "scale_anchors": 129,
+    "camera_height_m_est": 2.37
+  },
+  "models": {
+    "common": "yolo26s",
+    "common_image_size": 640,
+    "road_damage": "best.pt",
+    "segmentation": "yolopv2_seg_fp16.onnx",
+    "segmentation_backend": "onnxruntime:CPUExecutionProvider",
+    "pothole": "pothole_yolo11n.pt"
+  },
+  "lane_analysis": {
+    "method": "yolopv2_pixel_segmentation",
+    "segmentation_interval": 2,
+    "segmented_frames": 417,
+    "ego_lane_coverage": 0.865,
+    "lane_departure_frames": 279,
+    "lane_departure_events": [
+      {
+        "frame": 6,
+        "video_time_s": 0.2,
+        "side": "RIGHT"
+      },
+      {
+        "frame": 17,
+        "video_time_s": 0.57,
+        "side": "RIGHT"
+      },
+      {
+        "frame": 142,
+        "video_time_s": 4.74,
+        "side": "RIGHT"
+      },
+      {
+        "frame": 360,
+        "video_time_s": 12.01,
+        "side": "LEFT"
+      },
+      {
+        "frame": 429,
+        "video_time_s": 14.31,
+        "side": "LEFT"
+      },
+      {
+        "frame": 559,
+        "video_time_s": 18.64,
+        "side": "LEFT"
+      },
+      {
+        "frame": 705,
+        "video_time_s": 23.51,
+        "side": "LEFT"
+      }
+    ],
+    "segmentation_avg_ms": 203.2,
+    "lanes_file": "road_video_2.mp4_lanes.json"
   }
 }

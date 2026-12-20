@@ -12,6 +12,7 @@ from typing import SupportsFloat
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
+PUBLIC_VIDEOS = ROOT / "frontend" / "public" / "videos"
 
 LEVELS = ["SAFE", "CAUTION", "WARNING", "CRITICAL"]
 LEVEL_PRIORITY = {"SAFE": 0, "CAUTION": 1, "WARNING": 2, "CRITICAL": 3}
@@ -300,7 +301,7 @@ class DataStore:
                     "lane_analysis": summary.get("lane_analysis"),
                     "tracking": summary.get("tracking"),
                     "distance_calibration": summary.get("distance_calibration"),
-                    "lanes": f"{stem}_lanes.json" if (self.output / f"{stem}_lanes.json").exists() else None,
+                    "lanes": f"{stem}_lanes.json" if self._lanes_path(stem) else None,
                 }
                 self.videos.append(video)
                 self.frames[vid] = [self._frame_row(r, w, h) for r in clean]
@@ -339,12 +340,23 @@ class DataStore:
         video = next((v for v in self.videos if v["id"] == video_id), None)
         if video is None or not video.get("lanes"):
             return None
+        path = self._lanes_path(video["stem"])
         try:
-            data = json.loads((self.output / video["lanes"]).read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8")) if path else None
         except (OSError, json.JSONDecodeError):
             data = None
         self._lanes[video_id] = data
         return data
+
+    def _lanes_path(self, stem: str) -> Path | None:
+        """Lane geometry for a clip: the pipeline's output, or the copy that
+        ships with the frontend (output/ is not in git, so a fresh checkout
+        only has the public copy)."""
+        for folder in (self.output, PUBLIC_VIDEOS):
+            path = folder / f"{stem}_lanes.json"
+            if path.exists():
+                return path
+        return None
 
     def _video_size(self, stem: str, default_w: int, default_h: int) -> tuple[int, int]:
         try:
