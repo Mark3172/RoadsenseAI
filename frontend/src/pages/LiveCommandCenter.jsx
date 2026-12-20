@@ -156,11 +156,13 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
   // onTimeUpdate is intentionally too sparse for a moving box. Sample the
   // presented video clock every animation frame instead of using processing FPS.
   useEffect(() => {
-    const element = videoRef.current;
-    if (!element) return undefined;
+    // Read the ref on every tick: the <video> element is replaced when the
+    // clip changes, so a reference captured once goes stale and the overlay,
+    // HUD and red chime would freeze on the first frame.
     let raf = 0;
     const sample = () => {
-      setCurTime(element.currentTime || 0);
+      const element = videoRef.current;
+      if (element) setCurTime(element.currentTime || 0);
       raf = requestAnimationFrame(sample);
     };
     raf = requestAnimationFrame(sample);
