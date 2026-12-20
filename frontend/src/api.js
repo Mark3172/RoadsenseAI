@@ -155,7 +155,7 @@ function synthesizeFrames(videoId) {
 function synthesizeAlerts() {
   return VIDEOS.flatMap((v) =>
     v.events
-      .filter((e) => e.level === "WARNING" || e.level === "CRITICAL")
+      .filter((e) => e.level === "CRITICAL")
       .map((e, i) => ({
         id: `${v.id}-${i}`,
         video_id: v.id,

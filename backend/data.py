@@ -17,6 +17,8 @@ PUBLIC_VIDEOS = ROOT / "frontend" / "public" / "videos"
 LEVELS = ["SAFE", "CAUTION", "WARNING", "CRITICAL"]
 LEVEL_PRIORITY = {"SAFE": 0, "CAUTION": 1, "WARNING": 2, "CRITICAL": 3}
 LEVEL_WEIGHT = {"SAFE": 0, "CAUTION": 1, "WARNING": 2, "CRITICAL": 3}
+# Only red (CRITICAL) decisions raise alerts, chimes and spoken warnings.
+ALERT_MIN_PRIORITY = LEVEL_PRIORITY["CRITICAL"]
 
 # Classes that matter for a road-safety dashboard (mirrors the frontend
 # generator so counts stay consistent between static and live builds).
@@ -309,10 +311,10 @@ class DataStore:
                 # Skip individual corrupted/incomplete videos so the rest still load
                 continue
 
-        # Alerts: the highest-risk transitions, newest first.
+        # Alerts: only red (CRITICAL) moments, newest first.
         for v in self.videos:
             for e in v["events"]:
-                if LEVEL_PRIORITY.get(e["level"], 0) >= 2:
+                if LEVEL_PRIORITY.get(e["level"], 0) >= ALERT_MIN_PRIORITY:
                     self.alerts.append({
                         "id": f"{v['id']}-{len(self.alerts)}",
                         "video_id": v["id"],

@@ -236,6 +236,8 @@ KNOWN_WIDTHS_M = {
 }
 
 LEVEL_PRIORITY = {"SAFE": 0, "CAUTION": 1, "WARNING": 2, "CRITICAL": 3, "ERROR": 4}
+# Spoken alerts fire only for red (CRITICAL) decisions; yellow levels stay on screen.
+ALERT_LEVELS = {"CRITICAL"}
 LEVEL_COLORS = {
     "SAFE": (0, 210, 106), "CAUTION": (0, 176, 255),
     "WARNING": (0, 176, 255), "CRITICAL": (45, 31, 255),
@@ -2676,7 +2678,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                 if highest is not None:
                     level = highest.risk
                     action = highest.action
-                    if fresh_detection and level in {"WARNING", "CRITICAL"}:
+                    if fresh_detection and level in ALERT_LEVELS:
                         voice.speak(f"{highest.name}:{level}", action)
 
                 inf_time = time.perf_counter() - start_inf

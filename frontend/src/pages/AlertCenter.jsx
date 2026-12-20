@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BellRing, CheckCheck, UserCheck, Inbox, CircleDot, UserPlus, MailCheck } from "lucide-react";
+import { BellRing, CheckCheck, UserCheck, UserPlus, MailCheck } from "lucide-react";
 import { getAlerts, alertAction } from "../api.js";
 import { playAlertSound } from "../sound.js";
 import { Panel, Tag, levelColor, fmtTtc } from "../ui.jsx";
 import { useSettingsCtx } from "../App.jsx";
 import { alertMessage } from "../lib/alerts.js";
 
+// Alerts are raised only for red (CRITICAL) decisions; yellow levels stay on
+// the video and in the logs but never become alerts. So filter by status.
 const GROUPS = [
-  { key: "CRITICAL", label: "Critical", icon: CircleDot },
-  { key: "WARNING", label: "High", icon: BellRing },
-  { key: "CAUTION", label: "Medium", icon: Inbox },
-  { key: "SAFE", label: "Low", icon: MailCheck },
+  { key: "open", label: "Open" },
+  { key: "acknowledged", label: "Acknowledged" },
+  { key: "resolved", label: "Resolved" },
 ];
 const SEV = { CRITICAL: 0, WARNING: 1, CAUTION: 2, SAFE: 3 };
 const ASSIGNEES = ["Roads Dept.", "Patrol A", "Patrol B", "Ops Centre"];
@@ -26,7 +27,7 @@ export default function AlertCenter({ videos }) {
 
   useEffect(() => {
     getAlerts().then((value) => {
-      const list = Array.isArray(value) ? value : [];
+      const list = (Array.isArray(value) ? value : []).filter((a) => a.level === "CRITICAL");
       const fresh = list.filter((a) => !seen.current.has(a.id));
       fresh.forEach((a) => seen.current.add(a.id));
       setNewIds(fresh.map((a) => a.id));
@@ -57,7 +58,7 @@ export default function AlertCenter({ videos }) {
   useEffect(() => setLimit(PAGE), [filter]);
   const filtered = useMemo(() => {
     const list = [...alerts].sort((a, b) => SEV[a.level] - SEV[b.level] || b.pct - a.pct);
-    return filter === "ALL" ? list : list.filter((a) => a.level === filter);
+    return filter === "ALL" ? list : list.filter((a) => (a.status || "open") === filter);
   }, [alerts, filter]);
 
   const counts = useMemo(() => {
@@ -70,8 +71,9 @@ export default function AlertCenter({ videos }) {
     <>
       <h1 className="sw-h1">Alert Center</h1>
       <p className="sw-sub">
-        Every WARNING and CRITICAL decision the pipeline made, plus advisory items. Acknowledge,
-        assign, or resolve each one. Critical alerts pulse red; newly detected hazards slide in.
+        Every red (critical) moment the pipeline found: brake now, or avoid a hazard right ahead.
+        Yellow caution and warning levels stay on the video but do not raise alerts. Acknowledge,
+        assign, or resolve each one; newly detected hazards slide in.
       </p>
 
       <div className="sw-cc-head" style={{ marginBottom: 18 }}>
@@ -91,7 +93,7 @@ export default function AlertCenter({ videos }) {
           { l: "Open", v: counts.open || 0, c: "var(--critical)" },
           { l: "Acknowledged", v: counts.acknowledged || 0, c: "var(--caution)" },
           { l: "Resolved", v: counts.resolved || 0, c: "var(--safe)" },
-          { l: "Critical", v: counts.CRITICAL || 0, c: "var(--critical)" },
+          { l: "Total", v: alerts.length, c: "var(--text)" },
         ].map((k) => (
           <div className="sw-kpi" key={k.l}>
             <div className="l">{k.l}</div>
@@ -100,7 +102,7 @@ export default function AlertCenter({ videos }) {
         ))}
       </div>
 
-      <Panel title={`${filter === "ALL" ? "All" : filter} alerts`} pad={false} right={<span className="sw-eyebrow">{Math.min(limit, filtered.length)} of {filtered.length} shown</span>}>
+      <Panel title={filter === "ALL" ? "All critical alerts" : `${filter[0].toUpperCase()}${filter.slice(1)} alerts`} pad={false} right={<span className="sw-eyebrow">{Math.min(limit, filtered.length)} of {filtered.length} shown</span>}>
         <div className="sw-alertlist">
           {filtered.length === 0 && (
             <div className="sw-empty--panel" style={{ minHeight: 120 }}><div style={{ fontSize: 13 }}>No {filter === "ALL" ? "" : filter.toLowerCase() + " "}alerts.</div></div>

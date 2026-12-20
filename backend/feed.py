@@ -16,7 +16,7 @@ import time
 from collections import defaultdict
 from typing import Any
 
-from .data import DataStore, LEVEL_PRIORITY
+from .data import DataStore, LEVEL_PRIORITY, ALERT_MIN_PRIORITY
 
 TICK_S = 0.21  # ~4.8 fps, matching the real pipeline's ~4.5 fps
 
@@ -192,9 +192,10 @@ class LiveFeed:
             if len(self._ring[k]) > 24:
                 self._ring[k] = self._ring[k][-24:]
 
-        # Emit an alert the first time a WARNING/CRITICAL object appears.
+        # Emit an alert the first time a CRITICAL (red) object appears.
+        # Yellow levels stay on the video but never raise an alert.
         alert = None
-        if worst is not None and worst_prio >= 2:
+        if worst is not None and worst_prio >= ALERT_MIN_PRIORITY:
             key = f"{video['id']}:{worst['object']}:{worst['risk']}"
             if now - self._alert_ring.get(key, -999.0) > 4.0:
                 self._alert_ring[key] = now

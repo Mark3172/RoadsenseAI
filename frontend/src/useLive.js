@@ -38,7 +38,7 @@ function simTick(video, idx, prev) {
   cum.detections += counts.total;
 
   let alert = null;
-  if (ev && (ev.level === "WARNING" || ev.level === "CRITICAL")) {
+  if (ev && ev.level === "CRITICAL") {
     const key = `${video.id}:${ev.level}`;
     if (prev._lastAlert !== key) {
       alert = {
@@ -72,7 +72,7 @@ function simTick(video, idx, prev) {
     cumulative: cum,
     ring,
     ts: Date.now(),
-    _lastAlert: ev && (ev.level === "WARNING" || ev.level === "CRITICAL") ? `${video.id}:${ev.level}` : null,
+    _lastAlert: ev && ev.level === "CRITICAL" ? `${video.id}:${ev.level}` : null,
   };
 }
 

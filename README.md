@@ -39,7 +39,7 @@ laptop, analysis runs at about 10 to 12 frames per second thanks to OpenVINO.
 | Object tracking | **ByteTrack** gives each object a stable ID across frames |
 | Distance and TTC | Ground-plane distance calibrated automatically from the lane, closing speed and time to collision from the track history |
 | Risk reasoning | A **SWI-Prolog** expert system (`expert_system.pl`) turns each observation into SAFE / CAUTION / WARNING / CRITICAL plus a plain-language action. If Prolog is not installed, identical Python rules run instead |
-| Alerts | On-screen, spoken (optional) and logged in the Alert Center |
+| Alerts | Raised only for red (CRITICAL) moments: on-screen, spoken (optional), a chime, and logged in the Alert Center. Yellow levels show on the video but stay quiet |
 | Outputs | Annotated driver-assist video, per-frame CSV, JSON summary, lane geometry, an HTML report and incident snapshots |
 | Dashboard | React dashboard with live replay, incident investigation, analytics, a what-if simulator, an alert center, an interactive 3D home scene and in-browser video upload |
 | Safer Routes | Free Yangon map with estimated busy and free roads for any hour and weekday, plus the quickest routes |
@@ -114,7 +114,7 @@ On macOS or Linux, use `source .venv/bin/activate` in place of the `Activate.ps1
 | **Analytics** | Totals, the pipeline used per clip, risk mix per clip, hazards per clip, the most dangerous clips, and a modelled before/after comparison |
 | **Safer Routes** | Yangon estimated traffic map, quickest routes, model evidence and data sources (see below) |
 | **What-If Simulator** | Change speed, distance, wetness, visibility, lane position and confidence, and watch the Prolog engine re-decide instantly |
-| **Alert Center** | Every WARNING and CRITICAL alert from all clips: filter, acknowledge, assign and resolve |
+| **Alert Center** | Every red (critical) alert from all clips: filter by status, acknowledge, assign and resolve |
 | **System Settings** | Dark, light and colour-blind themes, alert sounds, and the detection setup of your latest run |
 
 The layout works on laptops, projectors and phones.

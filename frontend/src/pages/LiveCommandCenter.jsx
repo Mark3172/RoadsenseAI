@@ -207,7 +207,7 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
     const a = feed?.alert;
     if (a && a.id !== lastAlert.current) {
       lastAlert.current = a.id;
-      if (settings.sound && (a.level === "WARNING" || a.level === "CRITICAL")) {
+      if (settings.sound && a.level === "CRITICAL") {
         playAlertSound(a.level);
       }
     }
@@ -253,8 +253,8 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
   const alertsList = useMemo(() => {
     const list = all
       .flatMap((v) => (Array.isArray(v.events) ? v.events : []).map((e) => ({ ...e, vkey: `${v.id}-${e.t}`, video_title: v.title || "" })))
-      .filter((e) => e.level === "WARNING" || e.level === "CRITICAL");
-    if (feed?.alert && !list.some((a) => a.vkey === feed.alert.id)) list.unshift({ ...feed.alert, vkey: feed.alert.id });
+      .filter((e) => e.level === "CRITICAL");
+    if (feed?.alert?.level === "CRITICAL" && !list.some((a) => a.vkey === feed.alert.id)) list.unshift({ ...feed.alert, vkey: feed.alert.id });
     return list.slice(0, 60);
   }, [all, feed?.alert]);
   const alertGroups = useMemo(() => groupAlerts(alertsList), [alertsList]);
