@@ -17,12 +17,21 @@ function Seg({ value, options, onChange }) {
   );
 }
 
+function inferenceLabel(videos) {
+  const list = Array.isArray(videos) ? videos.filter((v) => v?.models) : [];
+  const latest = list[list.length - 1]?.models || {};
+  if (latest.inference_backend === "openvino") return "OpenVINO (fast CPU mode)";
+  if (String(latest.segmentation_backend || "").includes("CUDA")) return "NVIDIA GPU";
+  return list.length ? "Standard (PyTorch / onnxruntime)" : "—";
+}
+
 export default function SettingsPage({ videos }) {
   const [settings, update] = useSettingsCtx();
 
   return (
     <>
       <h1 className="sw-h1">System Settings</h1>
+      <p className="sw-sub">Look and sound of the dashboard, and the detection setup your latest analysis used.</p>
 
       <div className="sw-2col-even">
         <div className="sw-stack">
@@ -60,6 +69,7 @@ export default function SettingsPage({ videos }) {
               <div className="row"><span>Detection</span><b>{newestPipeline(videos) || "YOLO26s + road-damage best.pt"}</b></div>
               <div className="row"><span>Distance</span><b>Auto ground-plane calibration from the lane</b></div>
               <div className="row"><span>Reasoning</span><b>SWI-Prolog expert system</b></div>
+              <div className="row"><span>Speed-up</span><b>{inferenceLabel(videos)}</b></div>
               <div className="row"><span>Backend</span><b>FastAPI + WebSocket</b></div>
             </div>
             <div className="sw-note" style={{ marginTop: 12 }}>

@@ -88,7 +88,7 @@ export default function WhatIfSimulator({ videos }) {
         <div className="sw-stack">
           <Panel title="Live risk evaluation" right={thinking ? <span className="sw-eyebrow">evaluating…</span> : <Tag level={result?.level || "SAFE"} />}>
             <div className="sw-2col" style={{ gridTemplateColumns: "220px minmax(0,1fr)" }}>
-              <ScoreGauge score={result?.risk_score ?? 0} label={`Risk ${result?.risk_score ?? "—"} / 100`} />
+              <ScoreGauge risk score={result?.risk_score ?? 0} label="Risk score" />
               <div>
                 <div className="sw-bigstate" style={{ "--c": levelColor(result?.level || "SAFE"), marginBottom: 12 }}>
                   <div className="lvl">{result?.level || "—"}</div>

@@ -78,7 +78,8 @@ function canvasTexture(size, draw, repeat = [1, 1], srgb = true) {
   const c = document.createElement("canvas");
   c.width = size;
   c.height = size;
-  draw(c.getContext("2d"), size);
+  const g = c.getContext("2d");
+  if (g) draw(g, size); // some browsers without graphics acceleration return no 2D context
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -201,6 +202,7 @@ function tagTexture(text, color) {
   c.width = 256;
   c.height = 64;
   const g = c.getContext("2d");
+  if (!g) return new THREE.CanvasTexture(c);
   g.fillStyle = "rgba(7,20,39,0.86)";
   g.strokeStyle = color;
   g.lineWidth = 4;
@@ -352,6 +354,7 @@ export default function Scene3D({ className = "" }) {
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(HAZE, 70, 420);
+    scene.background = new THREE.Color(0x9fb8d0); // shows only if the sky shader cannot run
     const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 1200);
     const disposables = [];
     const track = (o) => { disposables.push(o); return o; };

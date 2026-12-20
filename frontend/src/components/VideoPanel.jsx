@@ -33,7 +33,7 @@ export default function VideoPanel({ video, onOpen }) {
         )}
         <div className="sw-card-body">
           <div className="sw-video-title"><VideoIcon size={14} aria-hidden="true" /> <span className="h">{video.title}</span></div>
-          <div className="m">{video.location} · {video.weather}</div>
+          <div className="m">{video.location && video.location !== "Untagged route" ? `${video.location} · ${video.weather}` : "Your clip · analysed on this computer"}</div>
           <div className="meta">
             <span><b>{video.duration}</b> duration</span>
             <span><b>{video.total_detections}</b> detections</span>

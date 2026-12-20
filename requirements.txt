@@ -10,3 +10,6 @@ onnxruntime
 scikit-learn
 lap>=0.5.12
 openvino>=2024.0  # 2-3x faster inference on CPU-only laptops (optional)
+fastapi
+uvicorn
+websockets  # live dashboard updates (/ws)

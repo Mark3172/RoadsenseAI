@@ -41,9 +41,14 @@ export const SparkBars = ({ values, color = "var(--gold)", height = 40, title })
   </div>
 );
 
-export const ScoreGauge = ({ score, label }) => {
+export const ScoreGauge = ({ score, label, risk = false }) => {
+  // risk = true: a high number is bad (risk score), so colours and words flip.
   const pct = Math.max(0, Math.min(100, score));
-  const c = pct >= 80 ? "var(--safe)" : pct >= 55 ? "var(--caution)" : pct >= 35 ? "var(--warning)" : "var(--critical)";
+  const good = risk ? 100 - pct : pct;
+  const c = good >= 80 ? "var(--safe)" : good >= 55 ? "var(--caution)" : good >= 35 ? "var(--warning)" : "var(--critical)";
+  const word = risk
+    ? (pct >= 65 ? "High risk" : pct >= 45 ? "Elevated risk" : pct >= 20 ? "Moderate risk" : "Low risk")
+    : (pct >= 80 ? "Excellent" : pct >= 55 ? "Moderate" : pct >= 35 ? "Elevated risk" : "Critical risk");
   return (
     <div className="sw-score">
       <div className="ring" style={{ "--p": pct, "--c": c }}>
@@ -54,7 +59,7 @@ export const ScoreGauge = ({ score, label }) => {
       </div>
       <div className="meta">
         <div style={{ color: c, fontWeight: 700 }}>{label || "Safety score"}</div>
-        <small>{pct >= 80 ? "Excellent" : pct >= 55 ? "Moderate" : pct >= 35 ? "Elevated risk" : "Critical risk"}</small>
+        <small>{word}</small>
       </div>
     </div>
   );

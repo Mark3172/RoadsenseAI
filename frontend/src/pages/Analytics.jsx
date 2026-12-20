@@ -1,39 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Film, ScanLine, ShieldAlert, Timer, Gauge } from "lucide-react";
 import { getAnalytics } from "../api.js";
-import { Panel, Kpi, ScoreGauge, HBars, levelColor, levelHue } from "../ui.jsx";
+import { Panel, Kpi, ScoreGauge, levelColor, levelHue } from "../ui.jsx";
 import { prettyModel } from "../lib/pipeline.js";
 
-const W = 620, H = 210, PAD = { l: 34, r: 12, t: 16, b: 28 };
+const BA_LABELS = { incident_rate: "Incident rate", response_time_s: "Reaction time", collision_risk: "Collision risk" };
 
-function LineChart({ labels, values, color = "var(--gold)" }) {
-  labels = Array.isArray(labels) ? labels : [];
-  values = Array.isArray(values) ? values.map((v) => Number.isFinite(+v) ? +v : 0) : [];
-  if (!values.length) return <div className="sw-empty--panel">No daily safety data available.</div>;
-  const max = Math.max(...values, 1) * 1.12;
-  const min = Math.min(...values, 0);
-  const x = (i) => PAD.l + (i / Math.max(1, values.length - 1)) * (W - PAD.l - PAD.r);
-  const y = (v) => H - PAD.b - ((v - min) / (max - min)) * (H - PAD.t - PAD.b);
-  const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
-  const area = `${PAD.l},${H - PAD.b} ${pts} ${x(values.length - 1)},${H - PAD.b}`;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="sw-chart">
-      {[0.25, 0.5, 0.75, 1].map((t) => (
-        <g key={t}>
-          <line x1={PAD.l} x2={W - PAD.r} y1={y(min + (max - min) * t)} y2={y(min + (max - min) * t)} stroke="rgba(148,163,184,0.12)" strokeDasharray="3 4" />
-        </g>
-      ))}
-      <polygon points={area} fill={color} opacity="0.12" />
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-      {values.map((v, i) => (
-        <g key={i}>
-          <circle cx={x(i)} cy={y(v)} r="3.4" fill={color} stroke="var(--bg)" strokeWidth="1.5" />
-          <text x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">{labels[i]}</text>
-        </g>
-      ))}
-    </svg>
-  );
-}
 
 function StackedRows({ labels, series }) {
   labels = Array.isArray(labels) ? labels : [];
@@ -61,37 +33,11 @@ function StackedRows({ labels, series }) {
   );
 }
 
-function DailyStack({ daily }) {
-  daily = Array.isArray(daily) ? daily : [];
-  if (!daily.length) return <div className="sw-empty--panel">No daily risk data available.</div>;
-  const groups = daily.length;
-  const bw = 44;
-  const max = Math.max(...daily.map((d) => Object.values(d.counts || {}).reduce((s, n) => s + (+n || 0), 0)), 1) * 1.1;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="sw-chart">
-      {daily.map((d, i) => {
-        const x = PAD.l + i * (bw + 26);
-        let y = H - PAD.b;
-        return (
-          <g key={d.day}>
-            {["SAFE", "CAUTION", "WARNING", "CRITICAL"].map((l) => {
-              const h = (d.counts?.[l] || 0) / max * (H - PAD.t - PAD.b);
-              y -= h;
-              return <rect key={l} x={x} y={y} width={bw} height={h} fill={levelHue(l)} opacity="0.9" />;
-            })}
-            <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--muted)">{d.day}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
 function PipelineQuality({ videos }) {
   const rows = (Array.isArray(videos) ? videos : []).filter((v) => v?.models || v?.lane_analysis);
   if (!rows.length) return <div className="sw-empty--panel">Process a clip to see pipeline details.</div>;
   return (
-    <table className="sw-quality-table">
+    <div className="sw-tablewrap"><table className="sw-quality-table">
       <thead>
         <tr><th>Clip</th><th>Detector</th><th>Ego-lane coverage</th><th>Tracking</th><th>Distance</th><th>Detections</th></tr>
       </thead>
@@ -111,7 +57,7 @@ function PipelineQuality({ videos }) {
           );
         })}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -127,7 +73,6 @@ export default function Analytics({ videos }) {
 
   const t = data.totals || {};
   const riskCounts = t.risk_counts || {};
-  const daily = Array.isArray(data.daily) ? data.daily : [];
   const locations = Array.isArray(data.locations) ? data.locations : [];
   const trend = data.hazard_trend || {};
   const kpis = [
@@ -140,6 +85,7 @@ export default function Analytics({ videos }) {
   ];
   const ba = data.before_after || { before: {}, after: {}, reduction_pct: {} };
   const baRows = Object.entries(ba.before || {}).filter(([k, v]) => Number.isFinite(+v) && +v > 0 && Number.isFinite(+(ba.after || {})[k]));
+  const clips = Array.isArray(videos) ? videos : [];
   const riskTotal = Object.values(riskCounts).reduce((s, n) => s + (+n || 0), 0) || 1;
 
   return (
@@ -177,34 +123,36 @@ export default function Analytics({ videos }) {
             </div>
           </Panel>
 
-          <Panel title="Most dangerous locations">
-            <HBars
-              color="var(--critical)"
-               data={locations.map((l) => ({
-                 label: String(l.video || l.name || "Unknown route").split("—")[0].trim(),
-                 value: Number.isFinite(+l.danger) ? +l.danger : 0,
-                color: levelHue(l.danger >= 60 ? "CRITICAL" : l.danger >= 35 ? "WARNING" : "CAUTION"),
-              }))}
-            />
-             {locations.length === 0 && <div className="sw-eyebrow">No location data available.</div>}
-             {locations.map((l, i) => (
-               <div className="sw-row" key={`${l.name || "route"}-${i}`}>
-                 <div className="grow sw-truncate">{l.video || l.name || "Unknown route"}</div>
-                <div className="num" style={{ color: levelColor(l.safety_score >= 80 ? "SAFE" : l.safety_score >= 55 ? "CAUTION" : "CRITICAL") }}>
-                  {l.critical} critical
-                </div>
-              </div>
-            ))}
+          <Panel title="Most dangerous clips" right={<span className="sw-eyebrow">danger score</span>}>
+            {locations.length === 0 && <div className="sw-eyebrow">No clips analysed yet.</div>}
+            <div className="sw-danger">
+              {locations.map((l, i) => {
+                const level = l.danger >= 40 ? "CRITICAL" : l.danger >= 15 ? "WARNING" : l.danger >= 5 ? "CAUTION" : "SAFE";
+                return (
+                  <div className="row" key={`${l.video || l.name}-${i}`}>
+                    <div className="top">
+                      <span className="name" title={l.video || l.name}>{String(l.video || l.name || "Unknown clip").split("—")[0].trim()}</span>
+                      <b style={{ color: levelColor(level) }}>{Number(l.danger || 0).toFixed(0)}</b>
+                    </div>
+                    <span className="track"><i style={{ width: `${Math.min(100, Math.max(2, l.danger || 0))}%`, background: levelHue(level) }} /></span>
+                    <small>{(l.critical || 0).toLocaleString()} critical frames · {l.incidents || 0} incidents</small>
+                  </div>
+                );
+              })}
+            </div>
           </Panel>
         </div>
 
         <div className="sw-stack">
-          <Panel title="Safety score by day" right={<span className="sw-eyebrow">rolling 7-day</span>}>
-             <LineChart labels={daily.map((d) => d.day || "")} values={daily.map((d) => d.safety_score)} color="var(--safe)" />
-          </Panel>
-
-          <Panel title="Daily risk mix" right={<span className="sw-eyebrow">stacked detections</span>}>
-             <DailyStack daily={daily} />
+          <Panel title="Risk mix by clip" right={<span className="sw-eyebrow">frames per risk level</span>}>
+            <StackedRows
+              labels={clips.map((v) => String(v.title || v.id).split("—")[0].trim())}
+              series={["SAFE", "CAUTION", "WARNING", "CRITICAL"].map((l) => ({
+                name: l.charAt(0) + l.slice(1).toLowerCase(),
+                color: levelHue(l),
+                values: clips.map((v) => (v.risk_counts || {})[l] || 0),
+              }))}
+            />
           </Panel>
 
           <div className="sw-stack">
@@ -220,23 +168,19 @@ export default function Analytics({ videos }) {
             </Panel>
             <Panel title="Before vs after detection system">
               <div className="sw-ba">
-                {baRows.map(([k, v]) => (
-                  <div className="ba-row" key={k}>
-                    <span className="l" style={{ textTransform: "capitalize" }}>{k.replace(/_/g, " ")}</span>
-                    <div className="bars">
-                         <span className="before" style={{ width: `${Math.min(100, (ba.after[k] / v) * 100)}%` }}>
-                        <i style={{ width: "100%" }} />
-                        <em>{v}{k === "response_time_s" ? "s" : "%"}</em>
-                      </span>
+                <div className="ba-head"><span /><span>Without</span><span>With RoadSense</span><span /></div>
+                {baRows.map(([k, v]) => {
+                  const unit = k === "response_time_s" ? " s" : "%";
+                  const after = +ba.after[k];
+                  return (
+                    <div className="ba-row" key={k}>
+                      <span className="l">{BA_LABELS[k] || k.replace(/_/g, " ")}</span>
+                      <span className="bar before"><i style={{ width: "100%" }} /><em>{v}{unit}</em></span>
+                      <span className="bar after"><i style={{ width: `${Math.max(4, Math.min(100, (after / v) * 100))}%` }} /><em>{after}{unit}</em></span>
+                      <b>−{ba.reduction_pct[k]}%</b>
                     </div>
-                    <div className="bars after">
-                       <span style={{ width: `${Math.min(100, (ba.after[k] / v) * 100)}%` }}><i />
-                        <em>{ba.after[k]}{k === "response_time_s" ? "s" : "%"}</em>
-                      </span>
-                    </div>
-                    <b className="red" style={{ color: "var(--safe)" }}>−{ba.reduction_pct[k]}%</b>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="sw-note" style={{ marginTop: 10 }}>
                 Before = unassisted driving, after = with RoadSense alerts. Figures are a modelled

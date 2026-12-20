@@ -42,6 +42,23 @@ function egoSides(ego) {
   return { left, right };
 }
 
+// Clips analysed before the lane rewrite only stored raw mask outlines, which
+// can zigzag across the road. Keep a raw line only if it runs one way across
+// the frame without large jumps, so old runs never show scribbles.
+function cleanLine(line) {
+  if (!line || line.length < 2) return false;
+  let dir = 0;
+  for (let i = 1; i < line.length; i++) {
+    const dx = line[i][0] - line[i - 1][0];
+    if (Math.abs(dx) > 0.12) return false;
+    if (Math.abs(dx) < 0.01) continue;
+    const d = Math.sign(dx);
+    if (dir && d !== dir) return false;
+    dir = d;
+  }
+  return true;
+}
+
 export default function RoadLayer({ sample, show = { road: true, lines: true, ego: true } }) {
   const gid = useId().replace(/:/g, "");
   if (!sample?.cur) return null;
@@ -91,7 +108,7 @@ export default function RoadLayer({ sample, show = { road: true, lines: true, eg
             <polyline key={`e${r}`} points={pts(line)} className="sw-lane-curve" data-role={r} data-departing={departing ? "1" : "0"} />
           )) : []),
         ]
-        : (near.lines || []).map((line, i) => (
+        : (near.lines || []).filter(cleanLine).map((line, i) => (
           <polyline key={`l${i}`} points={pts(line)} className="sw-road-line" filter={`url(#glow-${gid})`} />
         )))}
     </svg>

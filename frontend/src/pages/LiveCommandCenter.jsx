@@ -245,8 +245,10 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
       { label: "Pedestrians", value: c.persons ?? 0, Icon: Users, accent: "var(--caution)" },
       { label: "Min TTC", value: minTtc, unit: "s", Icon: ShieldCheck, accent: "var(--blue)" },
       { label: "Live alerts", value: f.cumulative?.alerts ?? 0, Icon: BellRing, accent: "var(--warning)" },
+      { label: "Lane", value: !lanes ? "—" : segLane?.ok ? (segLane.dep ? "Drift" : "OK") : "Search", Icon: Layers,
+        accent: segLane?.dep ? "var(--warning)" : "var(--safe)" },
     ];
-  }, [feed, synced, minTtc]);
+  }, [feed, synced, minTtc, lanes, segLane]);
 
   const alertsList = useMemo(() => {
     const list = all
@@ -267,7 +269,7 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
     <>
       <div className="sw-cc-head">
         <div>
-          <h1 className="sw-h1">Live Command Center</h1>
+          <h1 className="sw-h1">Live Detection</h1>
           <p className="sw-sub">
             A frame-by-frame replay of the last pipeline run on this clip, showing what the system
             detected and decided at each moment.

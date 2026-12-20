@@ -10,10 +10,11 @@ const FEATURES = [
   { id: "command", icon: RadioTower, title: "Live hazard detection", body: "Driver-assist view with traced lane lines, your lane, and every tracked vehicle, pedestrian and pothole with its ID, distance and time to collision." },
   { id: "analyze", icon: UploadCloud, title: "Analyze your own video", body: "Drop in any dashcam clip. The pipeline detects, tracks and reasons over it, then opens it in Live Detection and Incident Replay." },
   { id: "replay", icon: History, title: "Incident replay", body: "Step through the exact frames, detections, risk levels and rule decisions behind every alert." },
-  { id: "routes", icon: Route, title: "Safer routes", body: "Compare trips by past reported crashes on real UK records, and pick the route with the fewest flagged sites." },
+  { id: "routes", icon: Route, title: "Safer routes", body: "Yangon map showing which roads are usually busy or free at the hour you pick, with the quickest route between two places." },
   { id: "analytics", icon: BarChart3, title: "Safety analytics", body: "Risk mix, hazards per clip and the pipeline each clip was processed with." },
   { id: "videos", icon: Clapperboard, title: "Detection archive", body: "Every analysed clip, searchable and filterable by risk, ready to open in Live or Replay." },
   { id: "simulator", icon: SlidersHorizontal, title: "What-if simulator", body: "Change risk thresholds and see how alerts and actions would change." },
+  { id: "alerts", icon: BellRing, title: "Alert center", body: "Every warning and critical alert from all clips in one list, to review, assign and close." },
 ];
 
 const STEPS = [

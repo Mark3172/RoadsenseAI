@@ -15,6 +15,8 @@ const GROUPS = [
 const SEV = { CRITICAL: 0, WARNING: 1, CAUTION: 2, SAFE: 3 };
 const ASSIGNEES = ["Roads Dept.", "Patrol A", "Patrol B", "Ops Centre"];
 
+const PAGE = 15;
+
 export default function AlertCenter({ videos }) {
   const [alerts, setAlerts] = useState([]);
   const [filter, setFilter] = useState("ALL");
@@ -51,6 +53,8 @@ export default function AlertCenter({ videos }) {
     if (settings.sound) playAlertSound("CRITICAL");
   };
 
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [filter]);
   const filtered = useMemo(() => {
     const list = [...alerts].sort((a, b) => SEV[a.level] - SEV[b.level] || b.pct - a.pct);
     return filter === "ALL" ? list : list.filter((a) => a.level === filter);
@@ -96,12 +100,12 @@ export default function AlertCenter({ videos }) {
         ))}
       </div>
 
-      <Panel title={`${filter === "ALL" ? "All" : filter} alerts`} pad={false} right={<span className="sw-eyebrow">{filtered.length} shown</span>}>
+      <Panel title={`${filter === "ALL" ? "All" : filter} alerts`} pad={false} right={<span className="sw-eyebrow">{Math.min(limit, filtered.length)} of {filtered.length} shown</span>}>
         <div className="sw-alertlist">
           {filtered.length === 0 && (
             <div className="sw-empty--panel" style={{ minHeight: 120 }}><div style={{ fontSize: 13 }}>No {filter === "ALL" ? "" : filter.toLowerCase() + " "}alerts.</div></div>
           )}
-          {filtered.map((a) => (
+          {filtered.slice(0, limit).map((a) => (
             <div className="sw-alertitem" data-lvl={a.level} data-new={newIds.includes(a.id) ? "1" : "0"} data-status={a.status} key={a.id}>
               <i className="pulse" style={{ background: levelColor(a.level) }} />
               <div className="body grow" style={{ minWidth: 0 }}>
@@ -112,7 +116,7 @@ export default function AlertCenter({ videos }) {
                 </div>
                 <div className="t sw-truncate">{alertMessage(a)}{Number.isFinite(+a.distance_m) && a.distance_m !== null ? ` (${(+a.distance_m).toFixed(1)} m)` : ""}</div>
                 <div className="d sw-truncate">
-                  {a.object} · {a.distance_m} m · TTC {fmtTtc(a.ttc_s)} · {Math.round(a.confidence * 100)}% conf
+                  {a.object} · TTC {fmtTtc(a.ttc_s)} · {Math.round(a.confidence * 100)}% confidence
                   {a.assignee && <span className="ass"> → {a.assignee}</span>}
                 </div>
               </div>
@@ -136,6 +140,11 @@ export default function AlertCenter({ videos }) {
               </div>
             </div>
           ))}
+          {filtered.length > limit && (
+            <button type="button" className="sw-showmore" onClick={() => setLimit((n) => n + PAGE)}>
+              Show {Math.min(PAGE, filtered.length - limit)} more of {filtered.length - limit} remaining
+            </button>
+          )}
         </div>
       </Panel>
     </>

@@ -179,21 +179,6 @@ export default function AnalyzeVideo({ onVideosChanged, onOpenVideo }) {
               {jobs.map((j) => <JobRow key={j.id} job={j} onOpen={onOpenVideo} onCancel={(id) => cancelJob(id).then(refresh)} />)}
             </div>
           </Panel>
-        </div>
-
-        <div className="sw-stack">
-          <Panel title="Model quality">
-            <div className="sw-quality" role="radiogroup" aria-label="Model quality">
-              {QUALITY.map((q) => (
-                <button key={q.id} role="radio" aria-checked={quality === q.id} onClick={() => setQuality(q.id)}>
-                  <b>{q.label}</b><small>{q.hint}</small>
-                </button>
-              ))}
-            </div>
-            <p className="sw-eyebrow" style={{ marginTop: 10, lineHeight: 1.6, textTransform: "none", letterSpacing: 0 }}>
-              On a laptop without a GPU, Balanced now processes about 10 to 12 frames per second (a one-minute clip takes about 2 to 3 minutes). The first run takes about a minute longer while it prepares faster CPU copies of the models.
-            </p>
-          </Panel>
 
           <Panel
             title="Clips in videos/"
@@ -218,6 +203,23 @@ export default function AnalyzeVideo({ onVideosChanged, onOpenVideo }) {
               })}
             </div>
           </Panel>
+        </div>
+
+        <div className="sw-stack">
+          <Panel title="Model quality">
+            <div className="sw-quality" role="radiogroup" aria-label="Model quality">
+              {QUALITY.map((q) => (
+                <button key={q.id} role="radio" aria-checked={quality === q.id} onClick={() => setQuality(q.id)}>
+                  <b>{q.label}</b><small>{q.hint}</small>
+                </button>
+              ))}
+            </div>
+            <p className="sw-hint">
+              On a laptop without a GPU, Balanced now processes about 10 to 12 frames per second (a one-minute clip takes about 2 to 3 minutes). The first run takes about a minute longer while it prepares faster CPU copies of the models.
+            </p>
+          </Panel>
+
+
         </div>
       </div>
     </>
