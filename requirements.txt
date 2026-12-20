@@ -8,3 +8,4 @@ pytest-cov
 imageio-ffmpeg
 onnxruntime
 scikit-learn
+lap>=0.5.12

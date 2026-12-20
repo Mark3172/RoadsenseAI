@@ -17,6 +17,9 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
+import object_tracking
+from ground_calibration import GroundPlaneCalibrator
+
 try:
     from pyswip import Prolog
 except Exception:
@@ -119,6 +122,15 @@ VIS_REF_H = 720
 VIS_SCALE_MIN = 0.45
 VIS_SCALE_MAX = 1.8
 TRACKER = "bytetrack.yaml"
+# ByteTrack runs on the ego-filtered predictions (object_tracking.py). When
+# off, objects fall back to the old 40 px grid keys.
+BYTETRACK_ENABLED = True
+# Automatic horizon/scale calibration from the ego lane (ground_calibration.py),
+# used when no manual --calib-* option is given.
+AUTO_GROUND_CALIBRATION = True
+GROUND_CAL: GroundPlaneCalibrator | None = None
+# FOCAL_LENGTH_PX is defined for a 1280 px wide frame; narrower frames scale it.
+FOCAL_REFERENCE_WIDTH = 1280.0
 
 # Inference device. Resolved once at startup by select_device(); YOLO inference
 # is ~90% of per-frame cost, and on Apple Silicon MPS runs it ~37% faster than
@@ -277,6 +289,8 @@ class Detection:
     # Short, stable number shown on screen and in the dashboard (1, 2, 3...),
     # assigned per video the first time a confirmed track appears.
     display_id: int = 0
+    # Width-prior distance, kept alongside the fused distance for calibration.
+    width_distance_m: float = 0.0
 
     @property
     def x1(self) -> int: return self.box[0]
@@ -691,11 +705,18 @@ def format_decision_trace(trace: list[dict]) -> str:
     )
 
 
-def estimate_distance(name: str, pixel_width: int) -> float:
+def focal_length_px(frame_width: int | None = None) -> float:
+    """Focal length in pixels for a frame of the given width (same field of view)."""
+    if not frame_width:
+        return FOCAL_LENGTH_PX
+    return FOCAL_LENGTH_PX * float(frame_width) / FOCAL_REFERENCE_WIDTH
+
+
+def estimate_distance(name: str, pixel_width: int, frame_width: int | None = None) -> float:
     if pixel_width <= 0:
         return 999.0
     width_m = KNOWN_WIDTHS_M.get(name.lower(), DEFAULT_WIDTH_M)
-    return round(min(999.0, max(0.1, width_m * FOCAL_LENGTH_PX / pixel_width)), 2)
+    return round(min(999.0, max(0.1, width_m * focal_length_px(frame_width) / pixel_width)), 2)
 
 
 class PerspectiveDistanceCalibrator:
@@ -1457,6 +1478,7 @@ def reset_tracker_state(*models: YOLO | None) -> None:
                 tracker.reset()
         except Exception as exc:
             print(f"Tracker reset skipped: {exc!r}")
+    object_tracking.TRACKERS.reset()
 
 
 def frame_brightness(frame: np.ndarray) -> float:
@@ -1507,7 +1529,11 @@ def extract(model: YOLO, frame: np.ndarray, source: str, polygon: np.ndarray, st
     is_damage_model = not is_common_source(source)
     conf = COMMON_MODEL_CONFIDENCE if not is_damage_model else CUSTOM_MODEL_CONFIDENCE
     imgsz = ROAD_DAMAGE_IMAGE_SIZE if is_damage_model else IMAGE_SIZE
-    infer_kwargs: dict[str, Any] = dict(conf=conf, iou=IOU, imgsz=imgsz, verbose=False)
+    use_bytetrack = BYTETRACK_ENABLED and hasattr(model, "predict")
+    # With ByteTrack, low-confidence boxes are kept so they can extend an
+    # existing track; only boxes at `conf` or above can start a new one.
+    infer_conf = min(conf, object_tracking.LOW_CONFIDENCE_FLOOR) if use_bytetrack else conf
+    infer_kwargs: dict[str, Any] = dict(conf=infer_conf, iou=IOU, imgsz=imgsz, verbose=False)
     if not is_damage_model and COMMON_MODEL_TTA:
         infer_kwargs["augment"] = True
     if INFERENCE_DEVICE:
@@ -1517,9 +1543,9 @@ def extract(model: YOLO, frame: np.ndarray, source: str, polygon: np.ndarray, st
     results: Any = model.predict(frame, **infer_kwargs) if hasattr(model, "predict") else model.track(
         frame, persist=True, tracker=TRACKER, **infer_kwargs
     )
-    output: list[Detection] = []
     # common model class whitelist
     COMMON_FILTER = {"person","bicycle","car","motorcycle","bus","truck","traffic light","stop sign","dog","cat","horse","cow","sheep"}
+    candidates: list[tuple[str, float, tuple[int, int, int, int], int]] = []
     for result in results:
         boxes = getattr(result, "boxes", None)
         if boxes is None:
@@ -1550,39 +1576,56 @@ def extract(model: YOLO, frame: np.ndarray, source: str, polygon: np.ndarray, st
             )
             if is_ego_vehicle(probe, h, w):
                 continue
-            tid = int(box.id[0].item()) if box.id is not None else -1
-            overlap = lane_overlap((x1, y1, x2, y2), polygon, (h, w))
-            # A tracker id identifies the object on its own. Only fall back to a
-            # coarse spatial grid when the tracker gave us nothing -- mixing the
-            # grid into a tracked key would change identity every time the box
-            # moved 40px, resetting its Kalman filter, distance smoothing and
-            # TTC history each time (boxes appeared to jump).
-            if tid >= 0:
-                key = f"{stream_id}:{source}:{name}:{tid}"
-            else:
-                key = f"{stream_id}:{source}:{name}:g{x1 // 40}:{y1 // 40}"
-            # compute distance using calibrator if available
-            if calibrator is not None:
-                try:
-                    dist, method = calibrator.distance(key, (x1, y1, x2, y2), name)
-                except Exception:
-                    dist = estimate_distance(name, x2 - x1)
-                    method = "width_fallback"
-            else:
-                dist = estimate_distance(name, x2 - x1)
-                method = "width_fallback"
+            tid = int(box.id[0].item()) if getattr(box, "id", None) is not None else -1
+            candidates.append((name, confidence, (x1, y1, x2, y2), tid))
 
-            d = Detection(
-                name=name, confidence=confidence, box=(x1, y1, x2, y2), source=source,
-                track_key=key, distance_m=dist, distance_method=method,
-                in_lane=overlap >= 0.18, lane_overlap=overlap,
-                box_height_ratio=(y2 - y1) / max(1, h),
-            )
-            # measured box used for drawing
-            d.measured_box = (x1, y1, x2, y2)
-            # ensure visible box uses measured box
-            d.box = d.measured_box
-            output.append(d)
+    if use_bytetrack:
+        tracker = object_tracking.TRACKERS.get(stream_id, source, conf)
+        tracked = tracker.assign([c[2] for c in candidates], [c[1] for c in candidates],
+                                 [c[0] for c in candidates])
+        candidates = [(t.name, candidates[t.index][1], candidates[t.index][2], t.track_id)
+                      for t in tracked]
+
+    output: list[Detection] = []
+    use_ground = (GROUND_CAL is not None
+                  and (calibrator is None or getattr(calibrator, "_uncalibrated", False)))
+    for name, confidence, (x1, y1, x2, y2), tid in candidates:
+        overlap = lane_overlap((x1, y1, x2, y2), polygon, (h, w))
+        # A tracker id identifies the object on its own. Only fall back to a
+        # coarse spatial grid when the tracker gave us nothing -- mixing the
+        # grid into a tracked key would change identity every time the box
+        # moved 40px, resetting its Kalman filter, distance smoothing and
+        # TTC history each time (boxes appeared to jump).
+        if tid >= 0:
+            key = f"{stream_id}:{source}:{name}:{tid}" if not use_bytetrack else f"{stream_id}:{source}:t{tid}"
+        else:
+            key = f"{stream_id}:{source}:{name}:g{x1 // 40}:{y1 // 40}"
+        width_dist = estimate_distance(name, x2 - x1, w)
+        if use_ground:
+            dist, method = GROUND_CAL.distance(key, name, (x1, y1, x2, y2), width_dist)
+        elif calibrator is not None:
+            try:
+                dist, method = calibrator.distance(key, (x1, y1, x2, y2), name)
+            except Exception:
+                dist = width_dist
+                method = "width_fallback"
+        else:
+            dist = width_dist
+            method = "width_fallback"
+        dist = round(float(dist), 2)
+
+        d = Detection(
+            name=name, confidence=confidence, box=(x1, y1, x2, y2), source=source,
+            track_key=key, distance_m=dist, distance_method=method,
+            in_lane=overlap >= 0.18, lane_overlap=overlap,
+            box_height_ratio=(y2 - y1) / max(1, h),
+        )
+        d.width_distance_m = width_dist
+        # measured box used for drawing
+        d.measured_box = (x1, y1, x2, y2)
+        # ensure visible box uses measured box
+        d.box = d.measured_box
+        output.append(d)
     return output
 
 
@@ -1694,7 +1737,7 @@ def draw_detection(frame: np.ndarray, d: Detection,
     # Choose a compact variant that fits the final box when possible. Never
     # truncate the class name: tiny objects fall back to `CLASS CONF%`.
     name = d.name.replace("_", " ").upper()
-    track_id = d.track_key.rsplit(":", 1)[-1]
+    track_id = str(d.display_id) if d.display_id else d.track_key.rsplit(":", 1)[-1]
     track_suffix = f" #{track_id}" if track_id.isdigit() else ""
     confidence = f"{d.confidence:.0%}"
     distance = "--" if not math.isfinite(d.distance_m) else f"{d.distance_m:.1f}m"
@@ -2066,6 +2109,12 @@ ul.others li{{display:flex;align-items:center;gap:8px;padding:4px 0;color:#b9c5d
     output_path.write_text(html, encoding="utf-8")
 
 
+def _manual_calibration(config: dict | None) -> bool:
+    """True when the user passed any --calib-*/--camera-height/--vertical-fov option."""
+    keys = {"horizon_y", "horizon_ratio", "camera_height_m", "vertical_fov_deg", "ref_points"}
+    return any((config or {}).get(k) is not None for k in keys)
+
+
 def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngine,
                   display: bool, voice_enabled: bool, next_video_name: str | None = None,
                   calibrator_config: dict | None = None,
@@ -2074,6 +2123,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                   reader_queue_size: int = 8,
                   result_queue_size: int = 8,
                   extra_models: list[tuple[YOLO, str]] | None = None) -> None:
+    global GROUND_CAL
     OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
     # Start each video with a clean tracker, otherwise the previous video's
     # tracks persist into this one (model.track uses persist=True).
@@ -2170,6 +2220,9 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     except Exception as exc:
         print(f"Calibration setup failed: {exc!r}; falling back to width-based estimation")
         calibrator = None
+    object_tracking.TRACKERS.reset(source_fps)
+    GROUND_CAL = (GroundPlaneCalibrator(w, h, focal_length_px(w))
+                  if AUTO_GROUND_CALIBRATION and not _manual_calibration(calibrator_config) else None)
 
     # queues and control
     # Live preview favours low latency over throughput: a deep read queue buffers
@@ -2325,6 +2378,8 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                 polygon, lane_visible, lane_conf = lane_tracker.update(
                     raw_polygon, raw_detected, frame_no)
                 lane_detected = lane_visible
+                if GROUND_CAL is not None and lane_visible and raw_detected:
+                    GROUND_CAL.observe_lane(polygon)
                 if seg is not None:
                     if lane_visible:
                         lane_stats["ego_lane_frames"] += 1
@@ -2430,6 +2485,9 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                         d.lane_overlap = lane_overlap(d.box, polygon, (h, w))
                         d.in_lane = d.lane_overlap >= 0.18
                         d.box_height_ratio = (d.y2 - d.y1) / max(1, h)
+                        if GROUND_CAL is not None and d.width_distance_m:
+                            GROUND_CAL.observe_anchor(d.name, d.measured_box,
+                                                      d.width_distance_m, d.in_lane)
                         update_ttc(d, history, video_time, ttc_state)
                         try:
                             res = expert.decide(d)
@@ -2933,6 +2991,12 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     except Exception:
         pass
 
+    summary["tracking"] = {
+        "method": "bytetrack" if BYTETRACK_ENABLED else "grid",
+        "low_confidence_floor": object_tracking.LOW_CONFIDENCE_FLOOR,
+    }
+    if GROUND_CAL is not None:
+        summary["distance_calibration"] = {"method": "auto_lane_ground", **GROUND_CAL.summary()}
     summary["models"] = {
         "common": COMMON_SOURCE,
         "common_image_size": IMAGE_SIZE,
