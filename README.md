@@ -11,7 +11,7 @@ dashcam video → YOLO26 object detection + tracking
              → annotated video + CSV + JSON summary + lane geometry + HTML dashboard
 ```
 
-- **Object detection & tracking** — Ultralytics **YOLO26s** by default (common COCO road users) plus the custom `best.pt` road-damage model (potholes, cracks, alligatoring). Choose a speed/accuracy preset with `--quality fast|balanced|accurate` (YOLO11n@640, YOLO26s@640, YOLO26m@960) or any weights with `--model`.
+- **Object detection & tracking** — Ultralytics **YOLO26s** by default (common COCO road users) plus the custom `best.pt` road-damage model (cracks, alligatoring) and a dedicated pothole detector (`models/pothole_yolo11n.pt`). Objects get persistent ByteTrack IDs, and distance is auto-calibrated from the lane (or the road edge on unmarked roads). Choose a speed/accuracy preset with `--quality fast|balanced|accurate` (YOLO11n@640, YOLO26s@640, YOLO26m@960) or any weights with `--model`.
 - **Pixel-level road & lane segmentation** — [YOLOPv2](https://github.com/CAIC-AD/YOLOPv2) (BDD100K) labels every pixel as drivable road and/or lane marking. The ego lane is fitted to the nearest markings on each side (following curves, skipping the bonnet, ignoring stop lines), so "in my lane" decisions use the real lane rather than a fixed corridor. A lane-position gauge and drift warning are drawn on the video. If the model or `onnxruntime` is missing the pipeline falls back to the original Canny + Hough lanes.
 - **Driver-assist overlay** — the annotated video (default `--style adas`) traces every lane line as its own curve (your lane's edges in green, neighbouring lanes in blue), marks each tracked object with corner brackets, a road-contact dot (green underline when it is in your lane) and a badge with a stable ID, distance and time-to-collision, and shows a telemetry HUD. `--style boxes` restores the classic labelled rectangles.
 - **Distance & TTC** — Monocular distance estimation from known object widths and focal length; closing speed and time-to-collision are computed from tracking history.
@@ -115,6 +115,7 @@ download_yolo.py            downloads the YOLO object models into models/
 generate_frontend_data.py   rebuilds frontend data from output/ (static fallback)
 models/yolo26s.pt           default COCO road-user model (yolo11n.pt / yolo26n.pt kept)
 models/best.pt              custom road-damage model
+models/pothole_yolo11n.pt   pothole detector (AGPL-3.0, see models/README.md)
 models/yolopv2_seg_fp16.onnx  road segmentation model (see models/README.md)
 backend/                    FastAPI live backend (server, data, Prolog engine, feed, benchmark)
 frontend/                   React/Vite dashboard (Safeway AI, 9 pages)

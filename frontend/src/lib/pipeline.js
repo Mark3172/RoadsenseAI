@@ -11,7 +11,8 @@ export function prettyModel(name) {
 export function detectorLabel(models) {
   if (!models?.common) return "YOLO + road-damage best.pt";
   const size = models.common_image_size ? ` @${models.common_image_size}` : "";
-  return `${prettyModel(models.common)}${size} + road-damage best.pt`;
+  const damage = models.pothole ? "road-damage best.pt + pothole YOLO11n" : "road-damage best.pt";
+  return `${prettyModel(models.common)}${size} + ${damage}`;
 }
 
 export function pipelineChips(video) {

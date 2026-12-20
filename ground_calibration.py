@@ -101,6 +101,7 @@ class GroundPlaneCalibrator:
         self.default_scale = camera_height_m * self.focal_px
         self._horizons: deque[float] = deque(maxlen=window)
         self._scales: deque[float] = deque(maxlen=window * 2)
+        self._road_tops: deque[float] = deque(maxlen=window)
         self._track_method: dict[str, str] = {}
         self._track_ratio: dict[str, float] = {}
         self._track_bias: dict[str, float] = {}
@@ -113,6 +114,27 @@ class GroundPlaneCalibrator:
         horizon = fit_horizon(polygon, self.width, self.height)
         if horizon is not None:
             self._horizons.append(horizon)
+            self._cached_h = None
+
+    def observe_road(self, drivable: np.ndarray | None) -> None:
+        """Fallback horizon for roads without usable lane lines.
+
+        On a straight, flat road the drivable surface ends at the horizon, so
+        the top of the drivable area in the central band approximates it. A
+        vehicle ahead hides the far road and pushes this row down, so a low
+        percentile over many frames is used, and only while no lane-based
+        horizon exists.
+        """
+        if drivable is None or drivable.size == 0:
+            return
+        h, w = drivable.shape[:2]
+        band = drivable[:, int(0.4 * w):int(0.6 * w)].mean(axis=1)
+        rows = np.flatnonzero(band > 0.3)
+        if not len(rows):
+            return
+        top = float(rows.min()) * self.height / h
+        if 0.05 * self.height <= top <= 0.75 * self.height:
+            self._road_tops.append(top)
             self._cached_h = None
 
     def observe_anchor(self, name: str, box: tuple[int, int, int, int],
@@ -140,12 +162,24 @@ class GroundPlaneCalibrator:
     # ---- state --------------------------------------------------------------
     @property
     def ready_horizon(self) -> bool:
-        return len(self._horizons) >= MIN_HORIZON_SAMPLES
+        return (len(self._horizons) >= MIN_HORIZON_SAMPLES
+                or len(self._road_tops) >= MIN_HORIZON_SAMPLES)
+
+    @property
+    def horizon_source(self) -> str | None:
+        if len(self._horizons) >= MIN_HORIZON_SAMPLES:
+            return "lane"
+        if len(self._road_tops) >= MIN_HORIZON_SAMPLES:
+            return "road_edge"
+        return None
 
     @property
     def horizon(self) -> float:
         if self._cached_h is None:
-            self._cached_h = median(self._horizons) if self._horizons else 0.45 * self.height
+            if len(self._horizons) >= MIN_HORIZON_SAMPLES or not self._road_tops:
+                self._cached_h = median(self._horizons) if self._horizons else 0.45 * self.height
+            else:
+                self._cached_h = float(np.percentile(list(self._road_tops), 20))
         return self._cached_h
 
     @property
@@ -164,6 +198,7 @@ class GroundPlaneCalibrator:
         return {
             "horizon_y": round(self.horizon, 1) if self.ready_horizon else None,
             "horizon_samples": len(self._horizons),
+            "horizon_source": self.horizon_source,
             "scale_px_m": round(self.scale, 1),
             "scale_anchors": len(self._scales),
             "camera_height_m_est": round(self.scale / self.focal_px, 2),

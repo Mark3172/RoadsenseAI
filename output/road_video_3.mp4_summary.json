@@ -1,24 +1,32 @@
 {
   "video": "road_video_3.mp4.mp4",
   "frames": 692,
-  "total_detections": 275,
+  "source_width": 1280,
+  "source_height": 720,
+  "processing_width": 1280,
+  "processing_height": 720,
+  "source_fps": 25.0,
+  "duration_s": 27.68,
+  "total_detections": 3421,
   "risk_counts": {
-    "WARNING": 29,
-    "CRITICAL": 54,
-    "SAFE": 192
+    "SAFE": 1247,
+    "WARNING": 1227,
+    "CRITICAL": 821,
+    "CAUTION": 126
   },
   "object_counts": {
-    "pothole": 275
+    "pothole": 3421
   },
-  "incidents": 30,
-  "minimum_ttc_s": 0.613,
-  "processing_seconds": 197.86,
-  "average_processing_fps": 3.51,
+  "incidents": 134,
+  "minimum_ttc_s": 0.31,
+  "processing_seconds": 146.6,
+  "average_processing_fps": 4.75,
   "detection_interval": 1,
   "low_light_frames": 0,
   "night_video": false,
   "limitations": "Distance and TTC are monocular estimates and require camera calibration.",
   "distance_methods_used": [
+    "lane_ground",
     "width_fallback"
   ],
   "calibration": {
@@ -33,30 +41,34 @@
   "pipeline": {
     "max_read_queue": 8,
     "max_result_queue": 0,
-    "inference_avg_s": 0.2857,
+    "inference_avg_s": 0.2117,
     "dropped_frames": 0
   },
   "triggered_rule_counts": {
-    "road_damage_warning": 29,
-    "brake_and_avoid_road_damage": 54,
-    "object_outside_vehicle_lane": 192
+    "object_outside_vehicle_lane": 1172,
+    "road_damage_warning": 1227,
+    "brake_and_avoid_road_damage": 821,
+    "caution_object_in_vehicle_lane": 126,
+    "object_at_safe_distance": 75
   },
   "decision_source_counts": {
-    "prolog": 275
+    "prolog": 3421
   },
   "triggered_rule_examples": {
+    "object_outside_vehicle_lane": "Object is outside the vehicle lane and not an immediate collision threat.",
     "road_damage_warning": "Road damage ahead; slow down and prepare to avoid.",
     "brake_and_avoid_road_damage": "Immediate maneuver to avoid road damage is required.",
-    "object_outside_vehicle_lane": "Object is outside the vehicle lane and not an immediate collision threat."
+    "caution_object_in_vehicle_lane": "Object detected in vehicle lane; exercise caution.",
+    "object_at_safe_distance": "Object is at a safe distance."
   },
   "rule_conflicts": {
-    "detections_with_conflicts": 275,
+    "detections_with_conflicts": 3346,
     "overridden_rule_counts": {
-      "generic_warning": 83,
-      "caution_object_in_vehicle_lane": 83,
-      "object_at_safe_distance": 275,
-      "brake_now_object_too_close": 54,
-      "road_damage_warning": 54
+      "object_at_safe_distance": 3346,
+      "generic_warning": 2048,
+      "caution_object_in_vehicle_lane": 2048,
+      "brake_now_object_too_close": 821,
+      "road_damage_warning": 821
     },
     "rule_priorities": {
       "brake_immediately_person_ahead": 100,
@@ -76,7 +88,7 @@
     "examples": [
       {
         "object": "pothole",
-        "frame": 33,
+        "frame": 3,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -123,7 +135,7 @@
       },
       {
         "object": "pothole",
-        "frame": 33,
+        "frame": 4,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -170,7 +182,7 @@
       },
       {
         "object": "pothole",
-        "frame": 79,
+        "frame": 5,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -217,7 +229,7 @@
       },
       {
         "object": "pothole",
-        "frame": 83,
+        "frame": 9,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -264,7 +276,7 @@
       },
       {
         "object": "pothole",
-        "frame": 84,
+        "frame": 10,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -311,7 +323,7 @@
       },
       {
         "object": "pothole",
-        "frame": 85,
+        "frame": 11,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -358,7 +370,7 @@
       },
       {
         "object": "pothole",
-        "frame": 107,
+        "frame": 12,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -405,7 +417,7 @@
       },
       {
         "object": "pothole",
-        "frame": 118,
+        "frame": 13,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -452,7 +464,7 @@
       },
       {
         "object": "pothole",
-        "frame": 154,
+        "frame": 14,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -499,7 +511,7 @@
       },
       {
         "object": "pothole",
-        "frame": 155,
+        "frame": 15,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -546,7 +558,7 @@
       },
       {
         "object": "pothole",
-        "frame": 156,
+        "frame": 16,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -593,7 +605,7 @@
       },
       {
         "object": "pothole",
-        "frame": 157,
+        "frame": 16,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -639,5 +651,57 @@
         ]
       }
     ]
+  },
+  "tracking": {
+    "method": "bytetrack",
+    "low_confidence_floor": 0.15
+  },
+  "distance_calibration": {
+    "method": "auto_lane_ground",
+    "horizon_y": 82.0,
+    "horizon_samples": 0,
+    "horizon_source": "road_edge",
+    "scale_px_m": 910.0,
+    "scale_anchors": 0,
+    "camera_height_m_est": 1.3
+  },
+  "models": {
+    "common": "yolo26s",
+    "common_image_size": 640,
+    "road_damage": "best.pt",
+    "segmentation": "yolopv2_seg_fp16.onnx",
+    "segmentation_backend": "onnxruntime:CPUExecutionProvider",
+    "pothole": "pothole_yolo11n.pt"
+  },
+  "lane_analysis": {
+    "method": "yolopv2_pixel_segmentation",
+    "segmentation_interval": 2,
+    "segmented_frames": 346,
+    "ego_lane_coverage": 0.64,
+    "lane_departure_frames": 97,
+    "lane_departure_events": [
+      {
+        "frame": 397,
+        "video_time_s": 15.88,
+        "side": "RIGHT"
+      },
+      {
+        "frame": 481,
+        "video_time_s": 19.24,
+        "side": "RIGHT"
+      },
+      {
+        "frame": 530,
+        "video_time_s": 21.2,
+        "side": "RIGHT"
+      },
+      {
+        "frame": 544,
+        "video_time_s": 21.76,
+        "side": "RIGHT"
+      }
+    ],
+    "segmentation_avg_ms": 183.8,
+    "lanes_file": "road_video_3.mp4_lanes.json"
   }
 }

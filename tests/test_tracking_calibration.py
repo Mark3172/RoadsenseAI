@@ -80,5 +80,26 @@ class GroundCalibrationTests(unittest.TestCase):
         self.assertLess(float(steps.max()), 0.4)
 
 
+    def test_road_edge_horizon_for_unmarked_roads(self):
+        cal = gc.GroundPlaneCalibrator(self.W, self.H, focal_px=700)
+        road = np.zeros((self.H, self.W), np.uint8)
+        road[100:, 200:1100] = 1  # drivable surface ends at row 100
+        for _ in range(gc.MIN_HORIZON_SAMPLES):
+            cal.observe_road(road)
+        self.assertTrue(cal.ready_horizon)
+        self.assertEqual(cal.horizon_source, "road_edge")
+        self.assertAlmostEqual(cal.horizon, 100, delta=1)
+        self.assertIsNotNone(cal.ground_distance("pothole", (500, 380, 640, 420)))
+
+
+class RoadContactTests(unittest.TestCase):
+    def test_damage_on_drivable_surface_counts_as_in_path(self):
+        import main
+        road = np.zeros((720, 1280), np.uint8)
+        road[300:, 100:1000] = 1
+        self.assertTrue(main.road_contact(road, (200, 400, 400, 460)))
+        self.assertFalse(main.road_contact(road, (1050, 400, 1250, 460)))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -54,6 +54,12 @@ LEGACY_COMMON_SOURCE = "yolo11n"
 # weights in main(). The legacy label is still recognised everywhere.
 COMMON_SOURCE = LEGACY_COMMON_SOURCE
 CUSTOM_MODEL_PATH = ROOT / "models" / "best.pt"
+# Dedicated pothole detector (YOLO11n fine-tuned on potholes, AGPL-3.0, from
+# huggingface.co/SPatel02/pothole-detection-yolo11). best.pt stays for cracks.
+POTHOLE_MODEL_PATH = ROOT / "models" / "pothole_yolo11n.pt"
+POTHOLE_SOURCE = "pothole_yolo11n.pt"
+POTHOLE_MODEL_CONFIDENCE = 0.40
+POTHOLE_IMAGE_SIZE = 640
 PROLOG_FILE = ROOT / "expert_system.pl"
 VIDEO_FOLDER = ROOT / "videos"
 OUTPUT_FOLDER = ROOT / "output"
@@ -225,7 +231,8 @@ LEVEL_COLORS = {
 TRAFFIC_CONTROLS = {"traffic light", "stop sign", "parking meter"}
 PERSON_CLASSES = {"person"}
 VEHICLE_CLASSES = {"car", "truck", "bus", "motorcycle", "bicycle"}
-ROAD_DAMAGE_CLASSES = {"pothole", "road crack", "road_crack", "crack"}
+ROAD_DAMAGE_CLASSES = {"pothole", "road crack", "road_crack", "crack",
+                       "longitudinal", "transverse", "alligator"}
 ANIMAL_CLASSES = {"dog", "cat", "cow", "horse", "sheep", "bird"}
 OBSTACLE_CLASSES = {"tree", "fallen_tree", "fallen tree", "obstacle", "cone",
                      "barrier", "debris", "log", "branch"}
@@ -1374,6 +1381,18 @@ def box_iou(a: Detection, b: Detection) -> float:
     return inter / max(1, area_a + area_b - inter)
 
 
+def road_contact(drivable: np.ndarray | None, box: tuple[int, int, int, int]) -> bool:
+    """True when the bottom-centre band of a box lies mostly on drivable road."""
+    if drivable is None:
+        return False
+    h, w = drivable.shape[:2]
+    x1, y1, x2, y2 = box
+    xa, xb = max(0, int(x1 + 0.25 * (x2 - x1))), min(w, int(x2 - 0.25 * (x2 - x1)) + 1)
+    ya, yb = max(0, int(y2 - 0.3 * (y2 - y1))), min(h, int(y2) + 1)
+    patch = drivable[ya:yb, xa:xb]
+    return bool(patch.size and patch.mean() >= 0.5)
+
+
 def deduplicate(items: list[Detection]) -> list[Detection]:
     # prefer specialized models (best.pt, any extra model) over the common
     # COCO model when their boxes overlap
@@ -1383,7 +1402,9 @@ def deduplicate(items: list[Detection]) -> list[Detection]:
 
     kept: list[Detection] = []
     for d in sorted(items, key=score_key, reverse=True):
-        if any(d.name == k.name and box_iou(d, k) >= 0.65 for k in kept):
+        # Two damage models often box the same pothole slightly differently.
+        limit = 0.45 if d.name.lower() in ROAD_DAMAGE_CLASSES else 0.65
+        if any(d.name == k.name and box_iou(d, k) >= limit for k in kept):
             continue
         kept.append(d)
     return kept
@@ -1529,6 +1550,8 @@ def extract(model: YOLO, frame: np.ndarray, source: str, polygon: np.ndarray, st
     is_damage_model = not is_common_source(source)
     conf = COMMON_MODEL_CONFIDENCE if not is_damage_model else CUSTOM_MODEL_CONFIDENCE
     imgsz = ROAD_DAMAGE_IMAGE_SIZE if is_damage_model else IMAGE_SIZE
+    if source == POTHOLE_SOURCE:
+        conf, imgsz = POTHOLE_MODEL_CONFIDENCE, POTHOLE_IMAGE_SIZE
     use_bytetrack = BYTETRACK_ENABLED and hasattr(model, "predict")
     # With ByteTrack, low-confidence boxes are kept so they can extend an
     # existing track; only boxes at `conf` or above can start a new one.
@@ -2380,6 +2403,8 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                 lane_detected = lane_visible
                 if GROUND_CAL is not None and lane_visible and raw_detected:
                     GROUND_CAL.observe_lane(polygon)
+                if GROUND_CAL is not None and seg is not None and frame_no % 3 == 1:
+                    GROUND_CAL.observe_road(seg.drivable)
                 if seg is not None:
                     if lane_visible:
                         lane_stats["ego_lane_frames"] += 1
@@ -2484,6 +2509,14 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                     for d in detections:
                         d.lane_overlap = lane_overlap(d.box, polygon, (h, w))
                         d.in_lane = d.lane_overlap >= 0.18
+                        if (not d.in_lane and not lane_visible and seg is not None
+                                and d.name.lower() in ROAD_DAMAGE_CLASSES):
+                            # No lane lines (e.g. an unmarked country road): road
+                            # damage anywhere on the drivable surface is in the
+                            # car's path.
+                            d.in_lane = road_contact(seg.drivable, d.box)
+                            if d.in_lane:
+                                d.lane_overlap = max(d.lane_overlap, 0.5)
                         d.box_height_ratio = (d.y2 - d.y1) / max(1, h)
                         if GROUND_CAL is not None and d.width_distance_m:
                             GROUND_CAL.observe_anchor(d.name, d.measured_box,
@@ -3003,6 +3036,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
         "road_damage": CUSTOM_MODEL_PATH.name,
         "segmentation": getattr(segmenter, "backend", None) and segmenter.model_path.name,
         "segmentation_backend": getattr(segmenter, "backend", None),
+        "pothole": POTHOLE_SOURCE if any(src == POTHOLE_SOURCE for _, src in (extra_models or [])) else None,
     }
     if lane_stats["segmentation_frames"]:
         seg_times = lane_stats["seg_times"] or [0.0]
@@ -3211,9 +3245,14 @@ def build_video_metadata(paths: list[Path]) -> list[dict]:
 def load_extra_models() -> list[tuple[YOLO, str]]:
     """Auto-load any *.pt models dropped in models/extra/ (e.g. a trained
     obstacle/tree detector). Absent directory or files -> no-op."""
-    if not EXTRA_MODELS_DIR.exists():
-        return []
     loaded: list[tuple[YOLO, str]] = []
+    if POTHOLE_MODEL_PATH.exists():
+        try:
+            loaded.append((YOLO(str(POTHOLE_MODEL_PATH)), POTHOLE_SOURCE))
+        except Exception as exc:
+            print(f"Pothole model not loaded: {exc!r}")
+    if not EXTRA_MODELS_DIR.exists():
+        return loaded
     for model_path in sorted(EXTRA_MODELS_DIR.glob("*.pt")):
         try:
             model = YOLO(str(model_path))
