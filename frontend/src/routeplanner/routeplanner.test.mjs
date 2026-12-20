@@ -35,3 +35,19 @@ test("export holds aggregates only: no endpoints, times or record IDs", () => {
   for (const bad of ["Home", "Campus", "07:30", "07:50"]) assert.doesNotMatch(html, new RegExp(bad));
   for (const row of data.history) assert.ok(!html.includes(row.id) && !html.includes(row.date), row.id);
 });
+
+test("Google live traffic: polyline decode and route ranking by time in traffic", async () => {
+  const { decodePolyline, toRoutes } = await import("./googleMaps.js");
+  assert.deepEqual(decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@"), [
+    { lat: 38.5, lng: -120.2 }, { lat: 40.7, lng: -120.95 }, { lat: 43.252, lng: -126.453 },
+  ]);
+  const poly = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
+  const rs = toRoutes({ routes: [
+    { duration: "1680s", staticDuration: "1260s", distanceMeters: 8400, polyline: { encodedPolyline: poly },
+      travelAdvisory: { speedReadingIntervals: [{ endPolylinePointIndex: 1, speed: "TRAFFIC_JAM" }, { startPolylinePointIndex: 1, endPolylinePointIndex: 2, speed: "NORMAL" }] } },
+    { duration: "1500s", staticDuration: "1380s", distanceMeters: 9100, polyline: { encodedPolyline: poly } },
+  ] });
+  assert.deepEqual(rs.map((r) => [r.id, r.traffic_s, r.delay_s]), [["A", 1500, 120], ["B", 1680, 420]]);
+  assert.ok(rs[1].jamShare > 0 && rs[1].jamShare < 1);
+  assert.equal(rs[0].jamShare, 0);
+});

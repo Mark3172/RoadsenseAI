@@ -196,3 +196,46 @@
 .rp-map[data-real="1"] .rp-sec-line[data-bg="1"] { opacity: 0.45; }
 .rp-banner.real { background: #BAE6FD; color: #0C3B57; margin-top: 12px; font-weight: 600; }
 
+
+/* Live traffic (Yangon, Google Maps) */
+.lt { display: grid; gap: 14px; }
+.lt-notice { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px;
+  border: 1px solid var(--line-strong); background: var(--panel); font-size: 13px; line-height: 1.5; }
+.lt-live { display: inline-flex; align-items: center; gap: 7px; font: 700 11px/1 var(--data); letter-spacing: 0.06em; text-transform: uppercase;
+  color: #0C3B57; background: #BAE6FD; padding: 6px 9px; border-radius: 6px; white-space: nowrap; }
+.lt-dot { width: 8px; height: 8px; border-radius: 50%; background: #16A34A; box-shadow: 0 0 0 0 rgba(22,163,74,.6); animation: lt-pulse 1.8s infinite; }
+@keyframes lt-pulse { 70% { box-shadow: 0 0 0 7px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+@media (prefers-reduced-motion: reduce) { .lt-dot { animation: none; } }
+.lt-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end; }
+.lt-end { display: grid; gap: 6px; }
+.lt-end label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.lt-go { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.lt-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.lt-input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px; font: inherit; font-size: 13px; min-width: 0; }
+.lt-link { justify-self: start; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; color: var(--blue);
+  font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.lt-link[data-on="1"] { font-weight: 700; }
+.lt-pick, .lt-err { display: flex; gap: 6px; align-items: center; margin: 10px 0 0; font-size: 13px; }
+.lt-err { color: var(--critical); }
+.lt-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; }
+.lt-map-wrap { position: relative; }
+.lt-map { height: 560px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--panel-2); }
+.lt-map-msg { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--critical); }
+.lt-legend { position: absolute; left: 10px; bottom: 26px; display: flex; gap: 12px; flex-wrap: wrap; padding: 7px 10px; border-radius: 8px;
+  background: rgba(7, 20, 39, 0.85); color: #fff; font-size: 12px; }
+.lt-legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+.lt-side { display: grid; gap: 10px; align-content: start; }
+.lt-card { display: grid; gap: 8px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--text); cursor: pointer; font: inherit; }
+.lt-card[data-on="1"] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+.lt-card-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.lt-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font: 700 15px var(--data); }
+.lt-stats small { display: block; font: 500 11px var(--body, inherit); color: var(--muted); margin-bottom: 2px; }
+.lt-bar { display: flex; height: 6px; border-radius: 4px; overflow: hidden; background: var(--panel-2); }
+.lt-setup { display: grid; gap: 10px; font-size: 14px; line-height: 1.55; }
+.lt-setup p { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.lt-setup ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.lt-setup a { color: var(--blue); }
+.lt-keyform { display: flex; gap: 10px; flex-wrap: wrap; }
+.lt-keyform .lt-input { flex: 1; min-width: 240px; }
+@media (max-width: 900px) { .lt-main { grid-template-columns: 1fr; } .lt-map { height: 420px; } }

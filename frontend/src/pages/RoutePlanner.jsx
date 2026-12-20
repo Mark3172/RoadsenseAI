@@ -6,6 +6,7 @@ import { latestOnly, timeBand } from "../routeplanner/compare.js";
 import RouteMap, { Legend } from "../routeplanner/RouteMap.jsx";
 import SiteDrawer from "../routeplanner/SiteDrawer.jsx";
 import ModelEvidence, { DataSources } from "../routeplanner/ModelEvidence.jsx";
+import LiveTraffic from "../routeplanner/LiveTraffic.jsx";
 import { BAND_COLOURS, ROUTE_COLOURS, clock, km, listSites, mins, plusMin } from "../routeplanner/format.js";
 import "../routeplanner/routeplanner.css";
 
@@ -16,7 +17,7 @@ const STORE_KEY = "rs-route-planner-v1";
 export const FIXED_EXAMPLE = {
   dataset: NETWORK.dataset.id, origin: "home", destination: "campus", date: "2026-12-21", time: "07:30", detour: 5,
   scenario: "standard", selected: null, lastChoice: null, site: null, band: null,
-  tab: "plan", view: "map", reviewer: false, showAll: false,
+  tab: "live", view: "map", reviewer: false, showAll: false,
 };
 const loadState = () => {
   try {
@@ -286,17 +287,22 @@ export default function RoutePlanner() {
       <div className="rp-head">
         <div>
           <h1 className="sw-h1">Safer Route Planner</h1>
-          <p className="rp-sub">Compare routes before a trip: fewest flagged sites within the extra time you accept. Flags mark places for review, not your personal crash risk.</p>
+          <p className="rp-sub">{st.tab === "live"
+            ? "Live traffic on Google Maps for the Yangon Region: see where roads are busy or free right now and which route is fastest."
+            : "Compare routes before a trip: fewest flagged sites within the extra time you accept. Flags mark places for review, not your personal crash risk."}</p>
         </div>
-        <span className="rp-demo-badge static" data-real={real ? "1" : "0"}>{real ? "Real public data" : "Fictional demo"}</span>
+        {st.tab === "live"
+          ? <span className="rp-demo-badge static" data-real="1">Live · Google Maps</span>
+          : <span className="rp-demo-badge static" data-real={real ? "1" : "0"}>{real ? "Real public data" : "Fictional demo"}</span>}
       </div>
 
       <div className="sw-seg rp-tabs" role="tablist" aria-label="Route planner sections">
-        {[["plan", "Route planner"], ["evidence", "Model evidence"], ["sources", "Data sources"]].map(([id, label]) => (
+        {[["live", "Live traffic · Yangon"], ["plan", "Route planner (crash risk)"], ["evidence", "Model evidence"], ["sources", "Data sources"]].map(([id, label]) => (
           <button key={id} role="tab" aria-selected={st.tab === id} data-on={st.tab === id ? "1" : "0"} onClick={() => set({ tab: id })}>{label}</button>
         ))}
       </div>
 
+      {st.tab === "live" && <LiveTraffic />}
       {st.tab === "evidence" && <Panel title="Can the model beat a historical ranking?"><ModelEvidence /></Panel>}
       {st.tab === "sources" && <Panel title="Data sources (kept separate)"><DataSources /></Panel>}
 

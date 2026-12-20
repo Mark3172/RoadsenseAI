@@ -3,3 +3,8 @@ dist
 .DS_Store
 public/videos/*.mp4
 public/videos/*.MP4
+
+# Your own Google Maps key (never commit it)
+.env
+.env.local
+.env.*.local

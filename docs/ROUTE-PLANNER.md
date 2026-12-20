@@ -141,3 +141,23 @@ Burmese translation, alerts. Rebuild the fictional data with
 ## "Computed offline" note
 
 If the page says "Computed offline: the running API is an older version", the backend process was started before the route API existed: stop it and start it again.
+
+## Live traffic, Yangon Region (Google Maps)
+
+The first tab of Safer Routes, **Live traffic · Yangon**, shows a Google map of the Yangon Region with Google's live traffic layer (green free, orange slow, red jam).
+Pick a start and destination (quick picks, a typed address, or a pin on the map) and Google's Routes API compares up to three routes using traffic right now.
+Each route shows time in traffic, time with no traffic and how much of it is slow or jammed; the fastest is route A. Times refresh every 5 minutes while the tab is open.
+
+This view is **traffic only**. It never shows crash-risk flags, because RoadSense has no confirmed Yangon crash records yet (`yangon-pilot` stays disabled).
+The crash-risk planner (fictional demo and Leeds real sample) is the second tab.
+
+Files: `frontend/src/routeplanner/LiveTraffic.jsx`, `frontend/src/routeplanner/googleMaps.js`.
+
+### Your Google Maps key
+
+1. In Google Cloud console, create a project with billing, and enable **Maps JavaScript API** and **Routes API**.
+2. Create an API key, restrict it to websites `http://localhost:5173/*` and `http://localhost:8000/*` (plus your deployed address), and to those two APIs.
+3. Copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_GOOGLE_MAPS_API_KEY=...`, then restart `npm run dev` or re-run `npm run build`. `.env.local` is git-ignored.
+   Or paste the key on the page; it is kept only in that browser's localStorage.
+
+The key is used by the browser only and is never sent to the RoadSense backend. Each route search is a billable Routes API call; the map and traffic layer are Maps JavaScript API map loads.
