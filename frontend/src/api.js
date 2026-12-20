@@ -275,3 +275,41 @@ function localSimulate(body) {
 
 export { RAW, VIDEOS };
 export { LEVELS } from "./data.js";
+
+// ──────────────────────────────────────────────────────────────── upload + analyze
+// These talk to the live backend only: analysing a video runs the real
+// main.py pipeline on the server, so there is no offline fallback.
+export async function getLibrary() {
+  return apiFetch("/library");
+}
+
+export async function getJobs() {
+  return apiFetch("/jobs");
+}
+
+export async function startJob(video, quality) {
+  return apiFetch("/jobs", { method: "POST", body: JSON.stringify({ video, quality }) });
+}
+
+export async function cancelJob(id) {
+  return apiFetch(`/jobs/${id}/cancel`, { method: "POST" });
+}
+
+// Upload with progress (fetch cannot report upload progress, XHR can).
+export function uploadVideo(file, quality, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const qs = new URLSearchParams({ filename: file.name, quality, analyze: "true" });
+    xhr.open("POST", `/api/uploads?${qs}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      let body = null;
+      try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+      else reject(new Error(body?.detail || `Upload failed (HTTP ${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed: backend not reachable"));
+    xhr.send(file);
+  });
+}

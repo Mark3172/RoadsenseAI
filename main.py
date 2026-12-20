@@ -81,6 +81,21 @@ SEG_INTERVAL = 1
 # Write normalised lane/road geometry for the web dashboard about this many
 # times per second of video (<stem>_lanes.json).
 LANE_EXPORT_HZ = 10.0
+
+# When set (--progress-file), process_video writes {"frame", "total", "stage"}
+# JSON here every few frames so the web backend can show analysis progress.
+PROGRESS_FILE: Path | None = None
+
+
+def report_progress(frame: int, total: int, stage: str = "analyzing", force: bool = False) -> None:
+    if PROGRESS_FILE is None or (not force and frame % 10):
+        return
+    try:
+        tmp = PROGRESS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"frame": frame, "total": total, "stage": stage}), encoding="utf-8")
+        tmp.replace(PROGRESS_FILE)
+    except OSError:
+        pass
 # Frames wider than this are downscaled before processing (see process_video).
 MAX_PROCESSING_WIDTH = 1920
 # best.pt was evidently trained near 416: on road_video_3 it finds 439 potholes
@@ -1927,6 +1942,8 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     source_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     source_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     source_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    report_progress(0, total_frames, force=True)
 
     # 4K input is downscaled before processing. Measured on road_video_4:
     # running both models on native 3840px frames costs 77.5 ms/frame versus
@@ -2595,6 +2612,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
 
                     # writer and display must run on main thread
                     writer.write(draw_frame)
+                    report_progress(stats.frames, total_frames)
                     if display:
                         # Preview: cap window at 1920x1080 for4K sources
                         MAX_PW, MAX_PH = 1920, 1080
@@ -2770,6 +2788,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     else:
         summary["lane_analysis"] = {"method": "canny_hough"}
 
+    report_progress(stats.frames, total_frames, stage="writing reports", force=True)
     json_out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     create_dashboard(path.name, stats, elapsed, dashboard_out)
@@ -3019,7 +3038,7 @@ def aggregate_batch_summary(video_paths: list[Path]) -> dict:
 
 def main() -> None:
     global INFERENCE_DEVICE, DEBUG_PERFORMANCE, COMMON_SOURCE, IMAGE_SIZE, COMMON_MODEL_TTA
-    global COMMON_MODEL_CONFIDENCE, SEGMENTER, SEG_INTERVAL
+    global COMMON_MODEL_CONFIDENCE, SEGMENTER, SEG_INTERVAL, PROGRESS_FILE
     parser = argparse.ArgumentParser(description="YOLO26 + YOLOPv2 + Prolog road hazard, lane and collision warning system")
     parser.add_argument("--source", help="Process one specific video file directly")
     parser.add_argument("--all", action="store_true", help="Batch-process every video in the videos/ folder, non-interactively")
@@ -3045,10 +3064,12 @@ def main() -> None:
     parser.add_argument("--seg-model", help="Road segmentation model (.onnx or TorchScript .pt). Default: models/yolopv2_seg_fp16.onnx")
     parser.add_argument("--no-seg", action="store_true", help="Disable pixel road/lane segmentation and use classic Hough lanes")
     parser.add_argument("--seg-interval", type=int, help="Segment every N frames (default: 1 on GPU, 2 on CPU)")
+    parser.add_argument("--progress-file", help="Write JSON progress here while processing (used by the web upload)")
     args = parser.parse_args()
 
     INFERENCE_DEVICE = select_device(args.device)
     DEBUG_PERFORMANCE = args.debug_performance
+    PROGRESS_FILE = Path(args.progress_file) if args.progress_file else None
     print(f"Inference device: {INFERENCE_DEVICE}")
 
     common_weights, IMAGE_SIZE = resolve_common_model(args.model, args.quality)

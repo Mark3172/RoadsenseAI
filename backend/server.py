@@ -14,6 +14,10 @@ Endpoints:
     GET  /api/performance            model benchmark + per-video metrics
     POST /api/prolog/trace           explain a detection via Prolog rules
     POST /api/simulate               what-if risk simulator
+    GET  /api/library                clips in videos/ and whether they are analysed
+    POST /api/uploads?filename=..    upload a clip (raw body) and queue analysis
+    POST /api/jobs                   analyse a clip already in videos/
+    GET  /api/jobs[/{id}]            analysis progress
     GET  /raw/{file}                 raw camera clips (for the live stage)
     WS   /ws                         live detection feed
 """
@@ -29,7 +33,7 @@ from pathlib import Path
 from typing import Any
 from typing import MutableMapping
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,6 +41,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 
 from . import benchmark as bench_mod
+from . import jobs as jobs_mod
 from .data import LEVEL_PRIORITY, LEVELS, STORE
 from .feed import Broadcaster, build_feed
 from .prolog_engine import ENGINE
@@ -55,6 +60,15 @@ app.add_middleware(
 
 broadcaster = Broadcaster()
 feed = build_feed(STORE, broadcaster)
+
+def _on_job_complete(job: "jobs_mod.Job") -> None:
+    """Reload output/ so a freshly analysed clip shows up everywhere."""
+    STORE.load()
+    stem = Path(job.video).stem
+    job.video_id = next((v["id"] for v in STORE.videos if v.get("stem") == stem), None)
+
+
+JOBS = jobs_mod.JobManager(on_complete=_on_job_complete)
 
 # In-memory alert state (open / acknowledged / resolved / assignee).
 alert_state: dict[str, dict] = {}
@@ -126,6 +140,79 @@ def video_lanes(video_id: str) -> dict:
     if data is None:
         raise HTTPException(404, "no lane segmentation for this video")
     return data
+
+
+# ──────────────────────────────────────────────────────────────── upload + analyze
+class JobRequest(BaseModel):
+    video: str
+    quality: str = "balanced"
+
+
+@app.get("/api/library")
+def library() -> dict:
+    """Clips in videos/ with whether they have been analysed."""
+    return {"videos": jobs_mod.list_library(), "qualities": sorted(jobs_mod.QUALITIES)}
+
+
+@app.post("/api/uploads")
+async def upload_video(request: Request, filename: str, quality: str = "balanced", analyze: bool = True) -> dict:
+    """Upload a clip as the raw request body (no multipart dependency).
+
+    The file lands in videos/ under a unique, sanitised name and is queued for
+    analysis with the same pipeline as ``python main.py --source``.
+    """
+    jobs_mod.VIDEOS.mkdir(parents=True, exist_ok=True)
+    target = jobs_mod.unique_path(jobs_mod.VIDEOS, jobs_mod.safe_filename(filename))
+    tmp = target.with_name(target.name + ".part")
+    size = 0
+    try:
+        with tmp.open("wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > jobs_mod.MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "file larger than 2 GB")
+                f.write(chunk)
+        if size == 0:
+            raise HTTPException(400, "empty upload")
+        tmp.replace(target)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    info = jobs_mod.probe(target)
+    if not info["ok"]:
+        target.unlink(missing_ok=True)
+        raise HTTPException(415, "could not read this file as a video")
+    job = JOBS.submit(target.name, quality) if analyze else None
+    return {"video": target.name, "info": info, "job": job.view() if job else None}
+
+
+@app.post("/api/jobs")
+def start_job(body: JobRequest) -> dict:
+    try:
+        return JOBS.submit(body.video, body.quality).view()
+    except FileNotFoundError:
+        raise HTTPException(404, "video not found in videos/")
+
+
+@app.get("/api/jobs")
+def list_jobs() -> list[dict]:
+    return JOBS.list()
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str) -> dict:
+    job = JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(404, "unknown job")
+    return job
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str) -> dict:
+    job = JOBS.cancel(job_id)
+    if job is None:
+        raise HTTPException(404, "unknown job")
+    return job.view()
 
 
 # ──────────────────────────────────────────────────────────────── live state

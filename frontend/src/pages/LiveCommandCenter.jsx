@@ -107,9 +107,11 @@ function RouteSchematic({ ring, state }) {
   );
 }
 
-export default function LiveCommandCenter({ videos }) {
+export default function LiveCommandCenter({ videos, initialVideoId }) {
   const all = Array.isArray(videos) && videos.length ? videos : VIDEOS;
-  const [videoId, setVideoId] = useState(all[0]?.id);
+  const [videoId, setVideoId] = useState(
+    all.some((v) => v.id === initialVideoId) ? initialVideoId : all[0]?.id,
+  );
   const video = all.find((v) => v.id === videoId) || all[0];
   const { feed, mode } = useLiveFeed({ videoId: video?.id, video, enabled: !!video });
   const [showOverlay, setShowOverlay] = useState(true);

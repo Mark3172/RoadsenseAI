@@ -200,6 +200,12 @@ class DataStore:
         self.load()
 
     def load(self) -> None:
+        # Reset in place so modules holding references (feed, server) see the
+        # reloaded data after a new clip is analysed.
+        self.videos.clear()
+        self.frames.clear()
+        self.alerts.clear()
+        self._lanes = {}
         for summary_path in sorted(self.output.glob("*_summary.json")):
             try:
                 summary = json.loads(summary_path.read_text(encoding="utf-8"))

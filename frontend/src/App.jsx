@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getVideos, backendUp } from "./api.js";
 import { useSettings } from "./settings.js";
 import TopNav from "./components/TopNav.jsx";
@@ -10,6 +10,7 @@ import AlertCenter from "./pages/AlertCenter.jsx";
 import SettingsPage from "./pages/Settings.jsx";
 import Videos from "./pages/Videos.jsx";
 import Home from "./pages/Home.jsx";
+import AnalyzeVideo from "./pages/AnalyzeVideo.jsx";
 
 export const SettingsContext = createContext(null);
 export const useSettingsCtx = () => useContext(SettingsContext);
@@ -22,6 +23,7 @@ const NAV = [
       { id: "command", label: "Live Detection" },
       { id: "replay", label: "Incident Replay" },
       { id: "videos", label: "Videos" },
+      { id: "analyze", label: "Analyze Video" },
       { id: "analytics", label: "Analytics" },
     ],
   },
@@ -42,6 +44,7 @@ const PAGE_ALIASES = {
   "safety-analytics": "analytics",
   "incident-replay": "replay",
   "alert-center": "alerts",
+  "upload": "analyze",
 };
 const pageFromPath = () => {
   const id = window.location.pathname.replace(/^\/+|\/+$/g, "");
@@ -79,11 +82,14 @@ export default function App() {
   const [videos, setVideos] = useState([]);
   const [backend, setBackend] = useState(null);
   const [settings, updateSettings] = useSettings();
+  const [focusVideo, setFocusVideo] = useState(null);
+
+  const reloadVideos = useCallback(() => getVideos().then(setVideos), []);
 
   useEffect(() => {
-    getVideos().then(setVideos);
+    reloadVideos();
     backendUp().then((h) => setBackend(h));
-  }, []);
+  }, [reloadVideos]);
 
   useEffect(() => {
     const onPopState = () => setPage(pageFromPath());
@@ -107,7 +113,13 @@ export default function App() {
           <div className="sw-page" key={page}>
             <SafetyErrorBoundary>
               {page === "home" && <Home videos={videos} onNavigate={go} />}
-              {page === "command" && <LiveCommandCenter videos={videos} />}
+              {page === "command" && <LiveCommandCenter videos={videos} initialVideoId={focusVideo} />}
+              {page === "analyze" && (
+                <AnalyzeVideo
+                  onVideosChanged={reloadVideos}
+                  onOpenVideo={(id) => { setFocusVideo(id); reloadVideos().then(() => go("command")); }}
+                />
+              )}
               {page === "replay" && <IncidentReplay videos={videos} />}
               {page === "videos" && <Videos videos={videos} />}
               {page === "analytics" && <Analytics videos={videos} />}

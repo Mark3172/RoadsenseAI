@@ -84,6 +84,18 @@ python -m uvicorn backend.server:app --port 8000
 # open http://localhost:8000
 ```
 
+### Analyze your own videos from the dashboard
+
+Open **Analyze Video** in the dashboard (needs the backend running). Drag in a clip, or press
+**Analyze** next to any clip already in `videos/`, and choose a quality preset. The backend runs
+the exact same pipeline as `python main.py --source <clip>` in the background (one job at a time),
+shows live progress with an ETA, and when it finishes the clip appears in Live Detection,
+Incident Replay, Videos and Analytics. **Open in Live Detection** jumps straight to it.
+
+Uploads are saved to `videos/` with a safe, unique name (existing clips are never overwritten),
+up to 2 GB. MP4 (H.264) plays best in the browser; other formats are analysed fine and the
+dashboard plays the annotated version instead.
+
 ## Regenerating the gallery data
 
 After running `main.py`, rebuild the frontend dataset from the `output/` folder. The generator transcodes the annotated clips to browser-playable H.264, creates thumbnails, and rewrites `frontend/src/videos.generated.js`:
