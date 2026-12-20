@@ -1070,15 +1070,24 @@ class DetectionSmoother:
             restart = key not in self._filters or gap > forget_after
 
             # Association gate: a filter whose state sits implausibly far from
-            # this measurement belongs to a different object, so start a new
-            # track instead of teleporting the existing box across the road.
-            if is_damage and not restart:
+            # this measurement belongs to a different object (or the detector
+            # glitched). Applies to every class: a reused tracker ID must not
+            # teleport a car's box across the frame either. The outlier gets
+            # its own new, unconfirmed track so the real track keeps its
+            # filter, hit count and TTC history for when it is seen again.
+            if not restart:
                 try:
                     st = self._filters[key].state()
-                    if math.hypot(meas_cx - float(st[0]), meas_cy - float(st[1])) > max_jump:
-                        restart = True
-                        self.rejected_associations += 1
+                    jumped = math.hypot(meas_cx - float(st[0]), meas_cy - float(st[1])) > max_jump
                 except Exception:
+                    jumped = True
+                if jumped:
+                    self.rejected_associations += 1
+                    used_keys.discard(key)
+                    key = f"{key}~{self.cycle}"
+                    d.track_key = key
+                    used_keys.add(key)
+                    self.track_meta.setdefault(key, (d.source, d.name))
                     restart = True
 
             if key not in self.label_side:

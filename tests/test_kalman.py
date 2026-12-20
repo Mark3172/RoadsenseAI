@@ -69,32 +69,31 @@ class KalmanTests(unittest.TestCase):
             self.assertTrue(abs(avg_smooth - avg_raw) < 8.0)
 
     def test_sudden_measurement_noise(self):
+        """A one-frame spike far from the track is not allowed to drag the box.
+
+        The jump exceeds MAX_TRACK_JUMP_RATIO, so the spike starts its own
+        unconfirmed track (hidden by visible_tracks) and the real track keeps
+        its position and identity when measurements return.
+        """
         smoother = main.DetectionSmoother()
         w, h = 320, 240
         dt = 1.0 / 25.0
 
-        measurements = [(150, 80, 190, 120) for _ in range(4)]
-        # inject noisy spike
-        measurements += [(300, 200, 340, 240)]
-        measurements += [(150, 80, 190, 120) for _ in range(4)]
+        steady = (150, 80, 190, 120)
+        spike = (300, 200, 340, 240)
+        before = [smoother.smooth([self.make_detection(*steady)], (h, w), dt)[0] for _ in range(4)]
+        track_key = before[-1].track_key
 
-        diffs_raw = []
-        diffs_smooth = []
-        prev_raw = None
-        prev_smooth = None
-        for box in measurements:
-            d = self.make_detection(*box)
-            if prev_raw is not None:
-                diffs_raw.append(abs(box[0] - prev_raw[0]))
-            prev_raw = box
-            outs = smoother.smooth([d], (h, w), dt)
-            sb = outs[0].box
-            if prev_smooth is not None:
-                diffs_smooth.append(abs(sb[0] - prev_smooth[0]))
-            prev_smooth = sb
+        spike_out = smoother.smooth([self.make_detection(*spike)], (h, w), dt)
+        # the spike never reaches downstream risk/rendering
+        self.assertEqual(main.visible_tracks(spike_out), [])
+        self.assertTrue(all(d.track_key != track_key for d in spike_out))
 
-        # smoother should reduce spike effect => total smooth diffs < raw diffs
-        self.assertTrue(sum(diffs_smooth) < sum(diffs_raw))
+        after = [smoother.smooth([self.make_detection(*steady)], (h, w), dt)[0] for _ in range(4)]
+        # the original track resumes in place, still confirmed
+        self.assertEqual(after[0].track_key, track_key)
+        self.assertLessEqual(abs(after[0].box[0] - steady[0]), 4)
+        self.assertGreaterEqual(after[-1].track_hits, main.TRACK_MIN_HITS)
 
     def test_missing_measurements_and_track_expiration(self):
         smoother = main.DetectionSmoother()

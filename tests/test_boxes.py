@@ -80,25 +80,32 @@ class BoxesTests(unittest.TestCase):
             main.cv2.VideoWriter = orig_vw
 
     def test_no_box_without_current_detection(self):
+        """A box is drawn only for a confirmed track (TRACK_MIN_HITS detections)
+        and only on frames where it was actually detected -- never coasted."""
         h, w = 480, 640
-        frames = [np.zeros((h, w, 3), dtype=np.uint8) for _ in range(2)]
+        frames = [np.zeros((h, w, 3), dtype=np.uint8) for _ in range(3)]
 
         def extractor(frame, polygon, name, calib):
             idx = int(frame[0, 0, 0])
-            if idx == 0:
-                d = main.Detection(name='car', confidence=0.9, box=(200, 300, 350, 400), source='best.pt',
+            if idx in (0, 1):
+                # Kept clear of the bottom-centre ego (bonnet) zone, which
+                # is filtered out before tracking.
+                d = main.Detection(name='car', confidence=0.9, box=(200, 200, 350, 300), source='best.pt',
                                    track_key='t0', distance_m=5.0, distance_method='width_fallback',
                                    in_lane=True, lane_overlap=1.0, box_height_ratio=0.3)
-                d.measured_box = (200, 300, 350, 400)
+                d.measured_box = (200, 200, 350, 300)
                 d.box = d.measured_box
                 return [d]
             return []
 
         out = self._run_with_extractor(frames, extractor)
-        self.assertEqual(len(out), 2)
-        # first frame should have non-zero pixel on box border; second frame unchanged
-        self.assertGreater(out[0][300, 250].sum(), 0)
-        self.assertEqual(out[1][300, 250].sum(), 0)
+        self.assertEqual(len(out), 3)
+        # frame 0: first sighting, not yet confirmed -> no box
+        self.assertEqual(out[0][200, 250].sum(), 0)
+        # frame 1: second consecutive detection confirms the track -> box border drawn
+        self.assertGreater(out[1][200, 250].sum(), 0)
+        # frame 2: no detection -> no box, even though the track still exists
+        self.assertEqual(out[2][200, 250].sum(), 0)
 
     def test_invalid_boxes_rejected(self):
         h, w = 120, 160
