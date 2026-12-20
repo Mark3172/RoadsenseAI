@@ -137,3 +137,12 @@ Live routing on a real network (MapLibre + a routing engine + PostGIS), departur
 comparison, community hazard reports, travel profiles, city dashboard replay,
 Burmese translation, alerts. Rebuild the fictional data with
 `python -m routeplanner.build_fictional`.
+
+## 3D crash-hotspot view
+
+Safer Routes has a **3D** toggle beside Map and Text list (`frontend/src/routeplanner/Hotspot3D.jsx`, three.js, loaded only when opened).
+Column height is the number of reported injury crashes at each junction or road section in the record window; colour is the forecast band for the chosen time band.
+On real data, sites off the routes shown are dimmed. Routes are glowing ribbons and a car drives the selected one. Drag to orbit, scroll to zoom, click a column to open its evidence.
+Auto-rotation and the car animation are off when the system asks for reduced motion. The Text list has the same information for screen readers.
+
+If the page says "Computed offline: the running API is an older version", the backend process was started before the route API existed: stop it and start it again.

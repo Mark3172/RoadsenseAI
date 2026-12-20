@@ -54,12 +54,16 @@ async function call(path, opts = {}) {
   }
 }
 
+// An API that predates Safer Routes answers 405 (or a bare 404) for these
+// paths. That means "endpoint missing", not a real error: use the offline rules.
+const endpointMissing = (e) => e instanceof ApiError && (e.status === 405 || (e.status === 404 && (!e.message || e.message === "Not Found")));
+
 async function withFallback(remote, local) {
   try {
     return { ...(await remote()), source: "api" };
   } catch (e) {
-    if (e instanceof ApiError) throw e;
-    return { ...local(), source: "offline" };
+    if (e instanceof ApiError && !endpointMissing(e)) throw e;
+    return { ...local(), source: endpointMissing(e) ? "offline-old-api" : "offline" };
   }
 }
 
@@ -110,7 +114,7 @@ export async function saveReview({ siteId, action, reason, datasetId = data.data
     });
     return { ...row, source: "api" };
   } catch (e) {
-    if (e instanceof ApiError) throw e;
+    if (e instanceof ApiError && !endpointMissing(e)) throw e;
     const row = {
       id: Math.random().toString(16).slice(2, 14), dataset_id: datasetId, site_id: siteId,
       action, reason: reason.trim(), reviewer: "reviewer", created: new Date().toISOString(), source: "offline",
@@ -125,7 +129,7 @@ export async function listReviews(siteId, datasetId = data.dataset.id) {
     const rows = await call(`/api/reviews?site_id=${encodeURIComponent(siteId)}`, { headers: REVIEWER });
     return rows.filter((r) => r.dataset_id === datasetId);
   } catch (e) {
-    if (e instanceof ApiError) throw e;
+    if (e instanceof ApiError && !endpointMissing(e)) throw e;
     return readLocal().filter((r) => r.site_id === siteId && r.dataset_id === datasetId);
   }
 }
