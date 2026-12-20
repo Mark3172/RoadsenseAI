@@ -1,0 +1,222 @@
+{
+ "dataset": {
+  "id": "simulated-benchmark-v1",
+  "kind": "simulated",
+  "label": "Simulated benchmark",
+  "origin": "routeplanner/model/benchmark.py simulate(seed=7)",
+  "licence": "CC0 (generated)",
+  "region": "None (synthetic network)",
+  "coverage": {
+   "start": "2023-01-01",
+   "end": "2025-12-31"
+  },
+  "simulated": true,
+  "section_note": "400 synthetic sections, all with known reporting coverage"
+ },
+ "generated": "2026-12-20T10:35:20+00:00",
+ "question": "With the same review budget (top 10% of covered sections in each time band), does the model capture more next-quarter reported injury crashes than ranking by the prior year's count?",
+ "target": "Reported injury crashes per section and time band in the next quarter",
+ "model": "Gradient-boosted trees (scikit-learn HistGradientBoostingRegressor, Poisson loss)",
+ "features": [
+  "prior quarter count",
+  "prior 4 quarters count",
+  "long-run mean per quarter",
+  "all-band count, prior 4 quarters",
+  "time band",
+  "junction type",
+  "road class",
+  "log traffic volume (NaN if unknown)"
+ ],
+ "baseline": "Prior-year (previous 4 quarters) count, same section and time band",
+ "metric": "Test crashes on flagged sections / test crashes on all covered sections",
+ "review_share": 0.1,
+ "sections": 400,
+ "time_bands": [
+  "night",
+  "am_peak",
+  "midday",
+  "pm_peak"
+ ],
+ "rows": [
+  {
+   "test_quarter": "2025-Q1",
+   "final_holdout": false,
+   "train_quarters": [
+    "2024-Q1",
+    "2024-Q3"
+   ],
+   "tune_quarter": "2024-Q4",
+   "params": {
+    "max_iter": 120,
+    "learning_rate": 0.08,
+    "max_depth": 2,
+    "min_samples_leaf": 80
+   },
+   "model": {
+    "captured": 334,
+    "total": 1009,
+    "share": 0.331,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "baseline": {
+    "captured": 312,
+    "total": 1009,
+    "share": 0.3092,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "model_better": true
+  },
+  {
+   "test_quarter": "2025-Q2",
+   "final_holdout": false,
+   "train_quarters": [
+    "2024-Q1",
+    "2024-Q4"
+   ],
+   "tune_quarter": "2025-Q1",
+   "params": {
+    "max_iter": 120,
+    "learning_rate": 0.08,
+    "max_depth": 2,
+    "min_samples_leaf": 80
+   },
+   "model": {
+    "captured": 355,
+    "total": 1035,
+    "share": 0.343,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "baseline": {
+    "captured": 320,
+    "total": 1035,
+    "share": 0.3092,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "model_better": true
+  },
+  {
+   "test_quarter": "2025-Q3",
+   "final_holdout": false,
+   "train_quarters": [
+    "2024-Q1",
+    "2025-Q1"
+   ],
+   "tune_quarter": "2025-Q2",
+   "params": {
+    "max_iter": 150,
+    "learning_rate": 0.05,
+    "max_depth": 3,
+    "min_samples_leaf": 40
+   },
+   "model": {
+    "captured": 372,
+    "total": 1082,
+    "share": 0.3438,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "baseline": {
+    "captured": 342,
+    "total": 1082,
+    "share": 0.3161,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "model_better": true
+  },
+  {
+   "test_quarter": "2025-Q4",
+   "final_holdout": true,
+   "train_quarters": [
+    "2024-Q1",
+    "2025-Q2"
+   ],
+   "tune_quarter": "2025-Q3",
+   "params": {
+    "max_iter": 120,
+    "learning_rate": 0.08,
+    "max_depth": 2,
+    "min_samples_leaf": 80
+   },
+   "model": {
+    "captured": 355,
+    "total": 1079,
+    "share": 0.329,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "baseline": {
+    "captured": 343,
+    "total": 1079,
+    "share": 0.3179,
+    "defined": true,
+    "flagged_sections": 160
+   },
+   "model_better": true
+  }
+ ],
+ "final_holdout": {
+  "test_quarter": "2025-Q4",
+  "final_holdout": true,
+  "train_quarters": [
+   "2024-Q1",
+   "2025-Q2"
+  ],
+  "tune_quarter": "2025-Q3",
+  "params": {
+   "max_iter": 120,
+   "learning_rate": 0.08,
+   "max_depth": 2,
+   "min_samples_leaf": 80
+  },
+  "model": {
+   "captured": 355,
+   "total": 1079,
+   "share": 0.329,
+   "defined": true,
+   "flagged_sections": 160
+  },
+  "baseline": {
+   "captured": 343,
+   "total": 1079,
+   "share": 0.3179,
+   "defined": true,
+   "flagged_sections": 160
+  },
+  "model_better": true
+ },
+ "decision": {
+  "use_model": true,
+  "rule": "Use the model only if it captures a larger share than the prior-year ranking in every test quarter with a defined metric, including the final held-out quarter.",
+  "wins": 4,
+  "quarters_compared": 4,
+  "summary": "Model beat the historical ranking in 4 of 4 test quarters. Use the model ranking for flags."
+ },
+ "worked_example": {
+  "section": "SIM0386",
+  "time_band": "am_peak",
+  "quarter": "2025-Q4",
+  "features": {
+   "prior quarter count": 8.0,
+   "prior 4 quarters count": 27.0,
+   "long-run mean per quarter": 6.273,
+   "all-band count, prior 4 quarters": 79.0,
+   "time band": "am_peak",
+   "junction type": "crossroads",
+   "road class": "arterial",
+   "log traffic volume (NaN if unknown)": 9.452
+  },
+  "model_expected": 5.504,
+  "baseline_prior_year_count": 27,
+  "observed_in_test_quarter": 4
+ },
+ "caveats": [
+  "Predicted counts rank places for review. They are not anyone's personal crash probability.",
+  "Counts depend on traffic volume and on which crashes get reported.",
+  "Results from this dataset are not applied to any other region, including Yangon."
+ ]
+}

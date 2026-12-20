@@ -11,6 +11,7 @@ import SettingsPage from "./pages/Settings.jsx";
 import Videos from "./pages/Videos.jsx";
 import Home from "./pages/Home.jsx";
 import AnalyzeVideo from "./pages/AnalyzeVideo.jsx";
+import RoutePlanner from "./pages/RoutePlanner.jsx";
 
 export const SettingsContext = createContext(null);
 export const useSettingsCtx = () => useContext(SettingsContext);
@@ -26,6 +27,10 @@ const NAV = [
       { id: "analyze", label: "Analyze Video" },
       { id: "analytics", label: "Analytics" },
     ],
+  },
+  {
+    label: "Plan",
+    items: [{ id: "routes", label: "Safer Routes" }],
   },
   {
     label: "Tools",
@@ -45,6 +50,8 @@ const PAGE_ALIASES = {
   "incident-replay": "replay",
   "alert-center": "alerts",
   "upload": "analyze",
+  "route-planner": "routes",
+  "safer-routes": "routes",
 };
 const pageFromPath = () => {
   const id = window.location.pathname.replace(/^\/+|\/+$/g, "");
@@ -126,6 +133,7 @@ export default function App() {
               {page === "simulator" && <WhatIfSimulator videos={videos} />}
               {page === "alerts" && <AlertCenter videos={videos} />}
               {page === "settings" && <SettingsPage />}
+              {page === "routes" && <RoutePlanner />}
             </SafetyErrorBoundary>
           </div>
         </main>

@@ -19,6 +19,7 @@ Endpoints:
     POST /api/jobs                   analyse a clip already in videos/
     GET  /api/jobs[/{id}]            analysis progress
     GET  /raw/{file}                 raw camera clips (for the live stage)
+    *    /api/routes/*, /api/sites/*, /api/reviews, /api/model/*   safer-route planner (backend/routes_api.py)
     WS   /ws                         live detection feed
 """
 
@@ -45,6 +46,7 @@ from . import jobs as jobs_mod
 from .data import LEVEL_PRIORITY, LEVELS, STORE
 from .feed import Broadcaster, build_feed
 from .prolog_engine import ENGINE
+from .routes_api import router as routes_router
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "frontend" / "dist"
@@ -57,6 +59,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(routes_router)  # safer-route planner: /api/routes, /api/sites, /api/reviews, /api/model
 
 broadcaster = Broadcaster()
 feed = build_feed(STORE, broadcaster)

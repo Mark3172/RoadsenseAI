@@ -1,0 +1,1441 @@
+{
+ "dataset": {
+  "id": "fictional-campus-v1",
+  "kind": "fictional",
+  "label": "Fictional demo",
+  "origin": "Invented by the RoadSense team for the competition demo",
+  "licence": "CC0 (demo data, no real records)",
+  "region": "Fictional campus corridor",
+  "history_period": {
+   "start": "2025-10-01",
+   "end": "2026-09-30"
+  },
+  "forecast_period": "2026-Q4",
+  "model_version": "demo-forecast-0.1 (hand-set values, not a trained model)",
+  "min_group_size": 0,
+  "predictions_enabled": true,
+  "timezone": "+06:30"
+ },
+ "time_bands": [
+  {
+   "id": "night",
+   "label": "Night 7 pm-6 am",
+   "start": "19:00",
+   "end": "06:00"
+  },
+  {
+   "id": "am_peak",
+   "label": "Morning 6-9 am",
+   "start": "06:00",
+   "end": "09:00"
+  },
+  {
+   "id": "midday",
+   "label": "Daytime 9 am-4 pm",
+   "start": "09:00",
+   "end": "16:00"
+  },
+  {
+   "id": "pm_peak",
+   "label": "Evening 4-7 pm",
+   "start": "16:00",
+   "end": "19:00"
+  }
+ ],
+ "places": [
+  {
+   "id": "home",
+   "label": "Home (fictional)",
+   "node": "H",
+   "supported": true
+  },
+  {
+   "id": "campus",
+   "label": "Campus (fictional)",
+   "node": "CAMP",
+   "supported": true
+  },
+  {
+   "id": "market",
+   "label": "Market (not in demo)",
+   "node": null,
+   "supported": false
+  },
+  {
+   "id": "hospital",
+   "label": "Hospital (not in demo)",
+   "node": null,
+   "supported": false
+  }
+ ],
+ "nodes": {
+  "H": [
+   4,
+   50
+  ],
+  "J1": [
+   15,
+   50
+  ],
+  "X": [
+   33,
+   47
+  ],
+  "Y": [
+   58,
+   53
+  ],
+  "Z": [
+   82,
+   50
+  ],
+  "CAMP": [
+   96,
+   50
+  ],
+  "B1": [
+   24,
+   27
+  ],
+  "W": [
+   46,
+   16
+  ],
+  "B2": [
+   68,
+   22
+  ],
+  "C1": [
+   26,
+   76
+  ],
+  "C2": [
+   48,
+   86
+  ],
+  "C3": [
+   70,
+   78
+  ]
+ },
+ "sites": [
+  {
+   "id": "J1",
+   "kind": "junction",
+   "name": "Junction J1",
+   "node": "J1",
+   "junction_type": "T",
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.61,
+    "am_peak": 0.84,
+    "midday": 0.97,
+    "pm_peak": 0.98
+   }
+  },
+  {
+   "id": "X",
+   "kind": "junction",
+   "name": "Junction X",
+   "node": "X",
+   "junction_type": "crossroads",
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 2.2,
+    "am_peak": 2.4,
+    "midday": 2.0,
+    "pm_peak": 0.7
+   }
+  },
+  {
+   "id": "Y",
+   "kind": "junction",
+   "name": "Junction Y",
+   "node": "Y",
+   "junction_type": "roundabout",
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.79,
+    "am_peak": 2.1,
+    "midday": 1.04,
+    "pm_peak": 2.3
+   }
+  },
+  {
+   "id": "Z",
+   "kind": "junction",
+   "name": "Junction Z",
+   "node": "Z",
+   "junction_type": "crossroads",
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 2.0,
+    "am_peak": 2.8,
+    "midday": 2.3,
+    "pm_peak": 2.6
+   }
+  },
+  {
+   "id": "W",
+   "kind": "junction",
+   "name": "Junction W",
+   "node": "W",
+   "junction_type": "crossroads",
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.52,
+    "am_peak": 2.2,
+    "midday": 0.66,
+    "pm_peak": 2.0
+   }
+  },
+  {
+   "id": "B1",
+   "kind": "junction",
+   "name": "Junction B1",
+   "node": "B1",
+   "junction_type": "T",
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.49,
+    "am_peak": 0.98,
+    "midday": 0.8,
+    "pm_peak": 1.01
+   }
+  },
+  {
+   "id": "B2",
+   "kind": "junction",
+   "name": "Junction B2",
+   "node": "B2",
+   "junction_type": "T",
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.77,
+    "am_peak": 1.01,
+    "midday": 0.83,
+    "pm_peak": 1.04
+   }
+  },
+  {
+   "id": "C1",
+   "kind": "junction",
+   "name": "Junction C1",
+   "node": "C1",
+   "junction_type": "T",
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.34,
+    "am_peak": 0.61,
+    "midday": 0.5,
+    "pm_peak": 0.61
+   }
+  },
+  {
+   "id": "C2",
+   "kind": "junction",
+   "name": "Junction C2",
+   "node": "C2",
+   "junction_type": "T",
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.34,
+    "am_peak": 0.53,
+    "midday": 0.56,
+    "pm_peak": 0.54
+   }
+  },
+  {
+   "id": "C3",
+   "kind": "junction",
+   "name": "Junction C3",
+   "node": "C3",
+   "junction_type": "T",
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.48,
+    "am_peak": 1.08,
+    "midday": 0.73,
+    "pm_peak": 0.98
+   }
+  },
+  {
+   "id": "S-H-J1-1",
+   "kind": "section",
+   "name": "H-J1 section 1",
+   "edge": "H-J1",
+   "part": 0,
+   "length_m": 400,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.47,
+    "am_peak": 0.76,
+    "midday": 0.84,
+    "pm_peak": 0.81
+   }
+  },
+  {
+   "id": "S-H-J1-2",
+   "kind": "section",
+   "name": "H-J1 section 2",
+   "edge": "H-J1",
+   "part": 1,
+   "length_m": 400,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.12,
+    "am_peak": 0.16,
+    "midday": 0.13,
+    "pm_peak": 0.14
+   }
+  },
+  {
+   "id": "S-J1-X-1",
+   "kind": "section",
+   "name": "J1-X section 1",
+   "edge": "J1-X",
+   "part": 0,
+   "length_m": 900,
+   "junction_type": null,
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.05,
+    "am_peak": 0.06,
+    "midday": 0.05,
+    "pm_peak": 0.07
+   }
+  },
+  {
+   "id": "S-J1-X-2",
+   "kind": "section",
+   "name": "J1-X section 2",
+   "edge": "J1-X",
+   "part": 1,
+   "length_m": 900,
+   "junction_type": null,
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.22,
+    "am_peak": 0.32,
+    "midday": 0.23,
+    "pm_peak": 0.36
+   }
+  },
+  {
+   "id": "S-X-Y-1",
+   "kind": "section",
+   "name": "X-Y section 1",
+   "edge": "X-Y",
+   "part": 0,
+   "length_m": 1200,
+   "junction_type": null,
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.4,
+    "am_peak": 0.74,
+    "midday": 0.58,
+    "pm_peak": 0.69
+   }
+  },
+  {
+   "id": "S-X-Y-2",
+   "kind": "section",
+   "name": "X-Y section 2",
+   "edge": "X-Y",
+   "part": 1,
+   "length_m": 1200,
+   "junction_type": null,
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.05,
+    "am_peak": 0.08,
+    "midday": 0.07,
+    "pm_peak": 0.07
+   }
+  },
+  {
+   "id": "S-Y-Z-1",
+   "kind": "section",
+   "name": "Y-Z section 1",
+   "edge": "Y-Z",
+   "part": 0,
+   "length_m": 1000,
+   "junction_type": null,
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.2,
+    "am_peak": 0.32,
+    "midday": 0.31,
+    "pm_peak": 0.31
+   }
+  },
+  {
+   "id": "S-Y-Z-2",
+   "kind": "section",
+   "name": "Y-Z section 2",
+   "edge": "Y-Z",
+   "part": 1,
+   "length_m": 1000,
+   "junction_type": null,
+   "road_class": "arterial",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.56,
+    "am_peak": 0.87,
+    "midday": 0.63,
+    "pm_peak": 0.63
+   }
+  },
+  {
+   "id": "S-Z-CAMP-1",
+   "kind": "section",
+   "name": "Z-CAMP section 1",
+   "edge": "Z-CAMP",
+   "part": 0,
+   "length_m": 500,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.19,
+    "am_peak": 0.41,
+    "midday": 0.26,
+    "pm_peak": 0.29
+   }
+  },
+  {
+   "id": "S-Z-CAMP-2",
+   "kind": "section",
+   "name": "Z-CAMP section 2",
+   "edge": "Z-CAMP",
+   "part": 1,
+   "length_m": 500,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.06,
+    "am_peak": 0.1,
+    "midday": 0.09,
+    "pm_peak": 0.11
+   }
+  },
+  {
+   "id": "S-J1-B1-1",
+   "kind": "section",
+   "name": "J1-B1 section 1",
+   "edge": "J1-B1",
+   "part": 0,
+   "length_m": 750,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.55,
+    "am_peak": 1.12,
+    "midday": 0.78,
+    "pm_peak": 0.72
+   }
+  },
+  {
+   "id": "S-J1-B1-2",
+   "kind": "section",
+   "name": "J1-B1 section 2",
+   "edge": "J1-B1",
+   "part": 1,
+   "length_m": 750,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.25,
+    "am_peak": 0.32,
+    "midday": 0.24,
+    "pm_peak": 0.39
+   }
+  },
+  {
+   "id": "S-B1-W-1",
+   "kind": "section",
+   "name": "B1-W section 1",
+   "edge": "B1-W",
+   "part": 0,
+   "length_m": 800,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.18,
+    "am_peak": 0.3,
+    "midday": 0.24,
+    "pm_peak": 0.21
+   }
+  },
+  {
+   "id": "S-B1-W-2",
+   "kind": "section",
+   "name": "B1-W section 2",
+   "edge": "B1-W",
+   "part": 1,
+   "length_m": 800,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.3,
+    "am_peak": 0.5,
+    "midday": 0.36,
+    "pm_peak": 0.39
+   }
+  },
+  {
+   "id": "S-W-B2-1",
+   "kind": "section",
+   "name": "W-B2 section 1",
+   "edge": "W-B2",
+   "part": 0,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.1,
+    "am_peak": 0.19,
+    "midday": 0.13,
+    "pm_peak": 0.18
+   }
+  },
+  {
+   "id": "S-W-B2-2",
+   "kind": "section",
+   "name": "W-B2 section 2",
+   "edge": "W-B2",
+   "part": 1,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.37,
+    "am_peak": 0.91,
+    "midday": 0.73,
+    "pm_peak": 0.61
+   }
+  },
+  {
+   "id": "S-B2-Z-1",
+   "kind": "section",
+   "name": "B2-Z section 1",
+   "edge": "B2-Z",
+   "part": 0,
+   "length_m": 900,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.14,
+    "am_peak": 0.28,
+    "midday": 0.2,
+    "pm_peak": 0.24
+   }
+  },
+  {
+   "id": "S-B2-Z-2",
+   "kind": "section",
+   "name": "B2-Z section 2",
+   "edge": "B2-Z",
+   "part": 1,
+   "length_m": 900,
+   "junction_type": null,
+   "road_class": "collector",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.33,
+    "am_peak": 0.75,
+    "midday": 0.5,
+    "pm_peak": 0.64
+   }
+  },
+  {
+   "id": "S-J1-C1-1",
+   "kind": "section",
+   "name": "J1-C1 section 1",
+   "edge": "J1-C1",
+   "part": 0,
+   "length_m": 900,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.43,
+    "am_peak": 0.61,
+    "midday": 0.63,
+    "pm_peak": 0.71
+   }
+  },
+  {
+   "id": "S-J1-C1-2",
+   "kind": "section",
+   "name": "J1-C1 section 2",
+   "edge": "J1-C1",
+   "part": 1,
+   "length_m": 900,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.29,
+    "am_peak": 0.36,
+    "midday": 0.36,
+    "pm_peak": 0.43
+   }
+  },
+  {
+   "id": "S-C1-C2-1",
+   "kind": "section",
+   "name": "C1-C2 section 1",
+   "edge": "C1-C2",
+   "part": 0,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.42,
+    "am_peak": 0.75,
+    "midday": 0.7,
+    "pm_peak": 0.85
+   }
+  },
+  {
+   "id": "S-C1-C2-2",
+   "kind": "section",
+   "name": "C1-C2 section 2",
+   "edge": "C1-C2",
+   "part": 1,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.53,
+    "am_peak": 0.7,
+    "midday": 0.55,
+    "pm_peak": 0.62
+   }
+  },
+  {
+   "id": "S-C2-C3-1",
+   "kind": "section",
+   "name": "C2-C3 section 1",
+   "edge": "C2-C3",
+   "part": 0,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.14,
+    "am_peak": 0.21,
+    "midday": 0.22,
+    "pm_peak": 0.2
+   }
+  },
+  {
+   "id": "S-C2-C3-2",
+   "kind": "section",
+   "name": "C2-C3 section 2",
+   "edge": "C2-C3",
+   "part": 1,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.23,
+    "am_peak": 0.33,
+    "midday": 0.24,
+    "pm_peak": 0.3
+   }
+  },
+  {
+   "id": "S-C3-Z-1",
+   "kind": "section",
+   "name": "C3-Z section 1",
+   "edge": "C3-Z",
+   "part": 0,
+   "length_m": 850,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.11,
+    "am_peak": 0.24,
+    "midday": 0.16,
+    "pm_peak": 0.22
+   }
+  },
+  {
+   "id": "S-C3-Z-2",
+   "kind": "section",
+   "name": "C3-Z section 2",
+   "edge": "C3-Z",
+   "part": 1,
+   "length_m": 850,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.29,
+    "am_peak": 0.51,
+    "midday": 0.53,
+    "pm_peak": 0.49
+   }
+  },
+  {
+   "id": "S-B1-X-1",
+   "kind": "section",
+   "name": "B1-X section 1",
+   "edge": "B1-X",
+   "part": 0,
+   "length_m": 650,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.16,
+    "am_peak": 0.27,
+    "midday": 0.22,
+    "pm_peak": 2.1
+   }
+  },
+  {
+   "id": "S-B1-X-2",
+   "kind": "section",
+   "name": "B1-X section 2",
+   "edge": "B1-X",
+   "part": 1,
+   "length_m": 650,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.44,
+    "am_peak": 1.01,
+    "midday": 0.69,
+    "pm_peak": 0.72
+   }
+  },
+  {
+   "id": "S-W-Y-1",
+   "kind": "section",
+   "name": "W-Y section 1",
+   "edge": "W-Y",
+   "part": 0,
+   "length_m": 1100,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.31,
+    "am_peak": 0.5,
+    "midday": 2.1,
+    "pm_peak": 0.46
+   }
+  },
+  {
+   "id": "S-W-Y-2",
+   "kind": "section",
+   "name": "W-Y section 2",
+   "edge": "W-Y",
+   "part": 1,
+   "length_m": 1100,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.37,
+    "am_peak": 0.63,
+    "midday": 0.6,
+    "pm_peak": 0.72
+   }
+  },
+  {
+   "id": "S-Y-C2-1",
+   "kind": "section",
+   "name": "Y-C2 section 1",
+   "edge": "Y-C2",
+   "part": 0,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 2.1,
+    "am_peak": 0.48,
+    "midday": 0.42,
+    "pm_peak": 0.59
+   }
+  },
+  {
+   "id": "S-Y-C2-2",
+   "kind": "section",
+   "name": "Y-C2 section 2",
+   "edge": "Y-C2",
+   "part": 1,
+   "length_m": 950,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 0.14,
+    "am_peak": 0.26,
+    "midday": 2.0,
+    "pm_peak": 0.2
+   }
+  },
+  {
+   "id": "S-C3-CAMP-1",
+   "kind": "section",
+   "name": "C3-CAMP section 1",
+   "edge": "C3-CAMP",
+   "part": 0,
+   "length_m": 1450,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": true,
+   "forecast": {
+    "night": 2.4,
+    "am_peak": 0.8,
+    "midday": 0.79,
+    "pm_peak": 0.93
+   }
+  },
+  {
+   "id": "S-C3-CAMP-2",
+   "kind": "section",
+   "name": "C3-CAMP section 2",
+   "edge": "C3-CAMP",
+   "part": 1,
+   "length_m": 1450,
+   "junction_type": null,
+   "road_class": "local",
+   "traffic_volume": null,
+   "covered": false,
+   "forecast": {
+    "night": 0.4,
+    "am_peak": 0.57,
+    "midday": 0.5,
+    "pm_peak": 0.53
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "H-J1",
+   "from": "H",
+   "to": "J1",
+   "length_m": 800,
+   "seconds": 120,
+   "sections": [
+    "S-H-J1-1",
+    "S-H-J1-2"
+   ],
+   "section_seconds": [
+    60,
+    60
+   ]
+  },
+  {
+   "id": "J1-X",
+   "from": "J1",
+   "to": "X",
+   "length_m": 1800,
+   "seconds": 270,
+   "sections": [
+    "S-J1-X-1",
+    "S-J1-X-2"
+   ],
+   "section_seconds": [
+    135,
+    135
+   ]
+  },
+  {
+   "id": "X-Y",
+   "from": "X",
+   "to": "Y",
+   "length_m": 2400,
+   "seconds": 360,
+   "sections": [
+    "S-X-Y-1",
+    "S-X-Y-2"
+   ],
+   "section_seconds": [
+    180,
+    180
+   ]
+  },
+  {
+   "id": "Y-Z",
+   "from": "Y",
+   "to": "Z",
+   "length_m": 2000,
+   "seconds": 300,
+   "sections": [
+    "S-Y-Z-1",
+    "S-Y-Z-2"
+   ],
+   "section_seconds": [
+    150,
+    150
+   ]
+  },
+  {
+   "id": "Z-CAMP",
+   "from": "Z",
+   "to": "CAMP",
+   "length_m": 1000,
+   "seconds": 150,
+   "sections": [
+    "S-Z-CAMP-1",
+    "S-Z-CAMP-2"
+   ],
+   "section_seconds": [
+    75,
+    75
+   ]
+  },
+  {
+   "id": "J1-B1",
+   "from": "J1",
+   "to": "B1",
+   "length_m": 1500,
+   "seconds": 240,
+   "sections": [
+    "S-J1-B1-1",
+    "S-J1-B1-2"
+   ],
+   "section_seconds": [
+    120,
+    120
+   ]
+  },
+  {
+   "id": "B1-W",
+   "from": "B1",
+   "to": "W",
+   "length_m": 1600,
+   "seconds": 240,
+   "sections": [
+    "S-B1-W-1",
+    "S-B1-W-2"
+   ],
+   "section_seconds": [
+    120,
+    120
+   ]
+  },
+  {
+   "id": "W-B2",
+   "from": "W",
+   "to": "B2",
+   "length_m": 1900,
+   "seconds": 300,
+   "sections": [
+    "S-W-B2-1",
+    "S-W-B2-2"
+   ],
+   "section_seconds": [
+    150,
+    150
+   ]
+  },
+  {
+   "id": "B2-Z",
+   "from": "B2",
+   "to": "Z",
+   "length_m": 1800,
+   "seconds": 270,
+   "sections": [
+    "S-B2-Z-1",
+    "S-B2-Z-2"
+   ],
+   "section_seconds": [
+    135,
+    135
+   ]
+  },
+  {
+   "id": "J1-C1",
+   "from": "J1",
+   "to": "C1",
+   "length_m": 1800,
+   "seconds": 270,
+   "sections": [
+    "S-J1-C1-1",
+    "S-J1-C1-2"
+   ],
+   "section_seconds": [
+    135,
+    135
+   ]
+  },
+  {
+   "id": "C1-C2",
+   "from": "C1",
+   "to": "C2",
+   "length_m": 1900,
+   "seconds": 300,
+   "sections": [
+    "S-C1-C2-1",
+    "S-C1-C2-2"
+   ],
+   "section_seconds": [
+    150,
+    150
+   ]
+  },
+  {
+   "id": "C2-C3",
+   "from": "C2",
+   "to": "C3",
+   "length_m": 1900,
+   "seconds": 300,
+   "sections": [
+    "S-C2-C3-1",
+    "S-C2-C3-2"
+   ],
+   "section_seconds": [
+    150,
+    150
+   ]
+  },
+  {
+   "id": "C3-Z",
+   "from": "C3",
+   "to": "Z",
+   "length_m": 1700,
+   "seconds": 300,
+   "sections": [
+    "S-C3-Z-1",
+    "S-C3-Z-2"
+   ],
+   "section_seconds": [
+    150,
+    150
+   ]
+  },
+  {
+   "id": "B1-X",
+   "from": "B1",
+   "to": "X",
+   "length_m": 1300,
+   "seconds": 210,
+   "sections": [
+    "S-B1-X-1",
+    "S-B1-X-2"
+   ],
+   "section_seconds": [
+    105,
+    105
+   ]
+  },
+  {
+   "id": "W-Y",
+   "from": "W",
+   "to": "Y",
+   "length_m": 2200,
+   "seconds": 330,
+   "sections": [
+    "S-W-Y-1",
+    "S-W-Y-2"
+   ],
+   "section_seconds": [
+    165,
+    165
+   ]
+  },
+  {
+   "id": "Y-C2",
+   "from": "Y",
+   "to": "C2",
+   "length_m": 1900,
+   "seconds": 300,
+   "sections": [
+    "S-Y-C2-1",
+    "S-Y-C2-2"
+   ],
+   "section_seconds": [
+    150,
+    150
+   ]
+  },
+  {
+   "id": "C3-CAMP",
+   "from": "C3",
+   "to": "CAMP",
+   "length_m": 2900,
+   "seconds": 420,
+   "sections": [
+    "S-C3-CAMP-1",
+    "S-C3-CAMP-2"
+   ],
+   "section_seconds": [
+    210,
+    210
+   ]
+  }
+ ],
+ "routes": [
+  {
+   "id": "A",
+   "label": "Fastest",
+   "path": [
+    "H",
+    "J1",
+    "X",
+    "Y",
+    "Z",
+    "CAMP"
+   ]
+  },
+  {
+   "id": "B",
+   "label": "Balanced",
+   "path": [
+    "H",
+    "J1",
+    "B1",
+    "W",
+    "B2",
+    "Z",
+    "CAMP"
+   ]
+  },
+  {
+   "id": "C",
+   "label": "Fewest flags",
+   "path": [
+    "H",
+    "J1",
+    "C1",
+    "C2",
+    "C3",
+    "Z",
+    "CAMP"
+   ]
+  }
+ ],
+ "scenarios": {
+  "standard": {
+   "label": "Standard demo",
+   "uncovered": [],
+   "closed_routes": []
+  },
+  "missing_coverage": {
+   "label": "Missing coverage on route C",
+   "uncovered": [
+    "S-C1-C2-2"
+   ],
+   "closed_routes": []
+  },
+  "single_route": {
+   "label": "Only one route available (B and C closed)",
+   "uncovered": [],
+   "closed_routes": [
+    "B",
+    "C"
+   ]
+  }
+ },
+ "history": [
+  {
+   "id": "F0001",
+   "site_id": "Z",
+   "date": "2026-05-14",
+   "time": "06:50",
+   "severity": "slight",
+   "vehicle": "motorcycle",
+   "weather": "dry"
+  },
+  {
+   "id": "F0002",
+   "site_id": "Z",
+   "date": "2026-03-05",
+   "time": "07:05",
+   "severity": "slight",
+   "vehicle": "car",
+   "weather": "rain"
+  },
+  {
+   "id": "F0003",
+   "site_id": "Z",
+   "date": "2026-08-25",
+   "time": "08:50",
+   "severity": "serious",
+   "vehicle": "motorcycle",
+   "weather": "rain"
+  },
+  {
+   "id": "F0004",
+   "site_id": "Z",
+   "date": "2026-01-13",
+   "time": "06:50",
+   "severity": "slight",
+   "vehicle": "car",
+   "weather": "dry"
+  },
+  {
+   "id": "F0005",
+   "site_id": "Z",
+   "date": "2026-01-22",
+   "time": "07:50",
+   "severity": "serious",
+   "vehicle": "bus",
+   "weather": "dry"
+  },
+  {
+   "id": "F0006",
+   "site_id": "Z",
+   "date": "2026-02-25",
+   "time": "08:35",
+   "severity": "slight",
+   "vehicle": "motorcycle",
+   "weather": null
+  },
+  {
+   "id": "F0007",
+   "site_id": "Z",
+   "date": "2026-06-11",
+   "time": "17:15",
+   "severity": "slight",
+   "vehicle": "truck",
+   "weather": "rain"
+  },
+  {
+   "id": "F0008",
+   "site_id": "Z",
+   "date": "2026-01-29",
+   "time": "17:15",
+   "severity": "slight",
+   "vehicle": "bicycle",
+   "weather": "dry"
+  },
+  {
+   "id": "F0009",
+   "site_id": "Z",
+   "date": "2026-05-23",
+   "time": "17:15",
+   "severity": "slight",
+   "vehicle": "truck",
+   "weather": "dry"
+  },
+  {
+   "id": "F0010",
+   "site_id": "X",
+   "date": "2025-11-22",
+   "time": "10:55",
+   "severity": "serious",
+   "vehicle": "motorcycle",
+   "weather": "rain"
+  },
+  {
+   "id": "F0011",
+   "site_id": "X",
+   "date": "2025-11-05",
+   "time": "18:55",
+   "severity": "slight",
+   "vehicle": "truck",
+   "weather": "rain"
+  },
+  {
+   "id": "F0012",
+   "site_id": "X",
+   "date": "2025-12-22",
+   "time": "08:40",
+   "severity": "serious",
+   "vehicle": "motorcycle",
+   "weather": "dry"
+  },
+  {
+   "id": "F0013",
+   "site_id": "X",
+   "date": "2026-03-22",
+   "time": "07:40",
+   "severity": "slight",
+   "vehicle": "truck",
+   "weather": "rain"
+  },
+  {
+   "id": "F0014",
+   "site_id": "X",
+   "date": "2026-04-05",
+   "time": "10:40",
+   "severity": "slight",
+   "vehicle": "car",
+   "weather": "dry"
+  },
+  {
+   "id": "F0015",
+   "site_id": "Y",
+   "date": "2026-01-17",
+   "time": "13:10",
+   "severity": "slight",
+   "vehicle": "bus",
+   "weather": "dry"
+  },
+  {
+   "id": "F0016",
+   "site_id": "Y",
+   "date": "2026-05-25",
+   "time": "10:40",
+   "severity": "serious",
+   "vehicle": "truck",
+   "weather": "rain"
+  },
+  {
+   "id": "F0017",
+   "site_id": "Y",
+   "date": "2026-01-10",
+   "time": "10:55",
+   "severity": "slight",
+   "vehicle": "car",
+   "weather": "dry"
+  },
+  {
+   "id": "F0018",
+   "site_id": "Y",
+   "date": "2026-07-16",
+   "time": "07:25",
+   "severity": "serious",
+   "vehicle": "motorcycle",
+   "weather": "dry"
+  },
+  {
+   "id": "F0019",
+   "site_id": "W",
+   "date": "2026-08-16",
+   "time": "22:25",
+   "severity": "slight",
+   "vehicle": "bus",
+   "weather": null
+  },
+  {
+   "id": "F0020",
+   "site_id": "W",
+   "date": "2026-07-06",
+   "time": "22:25",
+   "severity": "serious",
+   "vehicle": "bicycle",
+   "weather": null
+  },
+  {
+   "id": "F0021",
+   "site_id": "W",
+   "date": "2026-01-17",
+   "time": "13:10",
+   "severity": "slight",
+   "vehicle": "motorcycle",
+   "weather": null
+  },
+  {
+   "id": "F0022",
+   "site_id": "W",
+   "date": "2026-09-02",
+   "time": "22:55",
+   "severity": "slight",
+   "vehicle": "bicycle",
+   "weather": null
+  },
+  {
+   "id": "F0023",
+   "site_id": "J1",
+   "date": "2025-11-14",
+   "time": "17:40",
+   "severity": "slight",
+   "vehicle": "motorcycle",
+   "weather": "dry"
+  },
+  {
+   "id": "F0024",
+   "site_id": "B1",
+   "date": "2026-07-09",
+   "time": "07:40",
+   "severity": "slight",
+   "vehicle": "truck",
+   "weather": "dry"
+  },
+  {
+   "id": "F0025",
+   "site_id": "C2",
+   "date": "2025-10-21",
+   "time": "10:55",
+   "severity": "slight",
+   "vehicle": "truck",
+   "weather": "dry"
+  }
+ ]
+}
