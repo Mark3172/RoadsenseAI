@@ -195,6 +195,8 @@ def make_event(row: dict, t: float, duration: float, w: int, h: int) -> dict:
     return {
         "t": mmss(t),
         "_t": round(t, 2),
+        "time_s": round(t, 3),
+        "frame": int(float(row.get("frame", 0) or 0)),
         "pct": round(min(100.0, max(0.0, t / duration * 100.0 if duration > 0 else 0.0)), 1),
         "level": row.get("risk", "SAFE"),
         "object": obj,
@@ -311,7 +313,13 @@ def main() -> None:
             object_counts[r["object"]] = object_counts.get(r["object"], 0) + 1
             risk_counts[r.get("risk", "SAFE")] = risk_counts.get(r.get("risk", "SAFE"), 0) + 1
 
-        duration = max((float(r["video_time_s"]) for r in clean if r.get("video_time_s")), default=0.0)
+        if summary.get("processing_width") and summary.get("processing_height"):
+            w, h = int(summary["processing_width"]), int(summary["processing_height"])
+        elif w > 1920:
+            w, h = 1920, int(round(h * 1920 / w))
+        duration = float(summary.get("duration_s") or 0.0) or (
+            float(summary.get("frames") or 0) / source_fps if source_fps else 0.0
+        ) or max((float(r["video_time_s"]) for r in clean if r.get("video_time_s")), default=0.0)
         events = build_events(clean, duration, w, h)
 
         meta = META.get(raw_name, {})
@@ -334,6 +342,7 @@ def main() -> None:
             "location": meta.get("location", "Untagged route"),
             "weather": meta.get("weather", "Unknown"),
             "duration": mmss(duration),
+            "duration_s": round(duration, 3),
             "frames": summary.get("frames", 0),
             "source_fps": round(source_fps, 6),
             "total_detections": sum(object_counts.values()),

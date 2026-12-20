@@ -58,6 +58,7 @@ class SegmentationResult:
     lane_width_px: float = 0.0
     departure: str = ""            # "", "LEFT" or "RIGHT"
     drivable_ratio: float = 0.0
+    curves: list = field(default_factory=list)   # list[LaneCurve]
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -218,6 +219,8 @@ class RoadSegmenter:
         result.ego_polygon = poly
         result.ego_ok = ok
         result.meta.update(info)
+        result.curves = extract_lane_curves(lanes, poly)
+        result.curves += extract_road_edges(drivable, result.curves)
         if poly is not None:
             offset, width = lane_offset(poly, frame.shape[1])
             result.lane_offset = offset
@@ -410,6 +413,204 @@ def lane_offset(polygon: np.ndarray, frame_w: int) -> tuple[float, float]:
 
 
 # ---------------------------------------------------------------------------
+# Individual lane-line curves (driver-assist style)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class LaneCurve:
+    points: np.ndarray   # float32 (N, 2), ordered top -> bottom
+    role: str = "other"  # "ego_left", "ego_right" or "other"
+    dashed: bool = False
+
+
+def extract_lane_curves(lanes: np.ndarray, ego_polygon: np.ndarray | None = None,
+                        max_curves: int = 6) -> list[LaneCurve]:
+    """Trace every painted lane line as one smooth curve.
+
+    Scans rows from the bottom up, takes the centre of each marking segment,
+    and links segments into chains by position (predicting from the chain's
+    slope). Gaps between dashes are bridged, so a dashed line becomes one
+    continuous curve. Each chain is fitted with x = f(y) and resampled. Wide,
+    flat segments (stop lines, crossings) are ignored. The two curves nearest
+    the ego-lane boundaries are tagged ego_left / ego_right.
+    """
+    h, w = lanes.shape[:2]
+    y_lo = int(h * 0.38)
+    step = max(2, h // 120)
+    gap_rows = max(6, int(h * 0.16 / step))
+    max_seg = max(8, int(w * 0.07))
+    chains: list[dict] = []
+
+    for y in range(h - 1, y_lo, -step):
+        row = lanes[y]
+        xs = np.flatnonzero(row)
+        if xs.size == 0:
+            centres = []
+        else:
+            breaks = np.flatnonzero(np.diff(xs) > 4)
+            starts = np.concatenate([[0], breaks + 1])
+            ends = np.concatenate([breaks, [xs.size - 1]])
+            centres = [(xs[a] + xs[b]) / 2.0 for a, b in zip(starts, ends)
+                       if xs[b] - xs[a] <= max_seg * (0.5 + y / h)]
+        # Perspective: tolerance shrinks towards the horizon.
+        tol = max(6.0, w * 0.035 * (y / h))
+        used = set()
+        for ch in sorted(chains, key=lambda c: -len(c["pts"])):
+            if ch["closed"]:
+                continue
+            pts = ch["pts"]
+            if len(pts) >= 2:
+                (x0, y0), (x1, y1) = pts[-2], pts[-1]
+                slope = (x1 - x0) / (y1 - y0) if y1 != y0 else 0.0
+                pred = x1 + slope * (y - y1)
+            else:
+                pred = pts[-1][0]
+            best, bd = None, tol * (1 + 0.15 * ch["miss"])
+            for i, cx in enumerate(centres):
+                if i in used:
+                    continue
+                d = abs(cx - pred)
+                if d < bd:
+                    best, bd = i, d
+            if best is not None:
+                used.add(best)
+                pts.append((centres[best], float(y)))
+                ch["hits"] += 1
+                ch["miss"] = 0
+            else:
+                ch["miss"] += 1
+                ch["gaps"] += 1
+                if ch["miss"] > gap_rows:
+                    ch["closed"] = True
+        for i, cx in enumerate(centres):
+            if i not in used:
+                chains.append({"pts": [(cx, float(y))], "hits": 1, "miss": 0, "gaps": 0, "closed": False})
+
+    curves: list[LaneCurve] = []
+    for ch in chains:
+        pts = np.array(ch["pts"], dtype=np.float32)
+        if len(pts) < 5:
+            continue
+        span = pts[:, 1].max() - pts[:, 1].min()
+        if span < h * 0.08:
+            continue
+        deg = 2 if span > h * 0.18 and len(pts) >= 10 else 1
+        try:
+            coeffs = np.polyfit(pts[:, 1], pts[:, 0], deg)
+        except Exception:
+            continue
+        if deg == 2 and abs(coeffs[0]) * (span / 2) ** 2 > 0.12 * w:
+            coeffs = np.polyfit(pts[:, 1], pts[:, 0], 1)
+        # Reject near-horizontal fits (a lane line rises steeply in the image).
+        if deg == 1 or len(coeffs) == 2:
+            if abs(coeffs[-2]) > 3.5:
+                continue
+        ys = np.linspace(pts[:, 1].min(), pts[:, 1].max(), 14)
+        xs = np.polyval(coeffs, ys)
+        if np.all((xs < -0.1 * w) | (xs > 1.1 * w)):
+            continue
+        dashed = ch["gaps"] > 0.25 * (ch["hits"] + ch["gaps"])
+        curves.append(LaneCurve(points=np.stack([xs, ys], axis=1).astype(np.float32), dashed=dashed))
+
+    # Longest curves first; drop near-duplicates (both edges of a thick line).
+    curves.sort(key=lambda c: -(c.points[-1, 1] - c.points[0, 1]))
+    kept: list[LaneCurve] = []
+    for c in curves:
+        bottom_x = c.points[-1, 0]
+        dup = False
+        for k in kept:
+            ys = np.clip(c.points[:, 1], k.points[0, 1], k.points[-1, 1])
+            kx = np.interp(ys, k.points[:, 1], k.points[:, 0])
+            if np.median(np.abs(kx - c.points[:, 0])) < max(8.0, w * 0.015):
+                dup = True
+                break
+        if not dup:
+            kept.append(c)
+        if len(kept) >= max_curves:
+            break
+
+    if ego_polygon is not None and len(ego_polygon) >= 4:
+        left, right = lane_sides(ego_polygon)
+        for side, role in ((left, "ego_left"), (right, "ego_right")):
+            side = np.asarray(side, dtype=np.float32)
+            best, bd = None, w * 0.05
+            for c in kept:
+                if c.role != "other":
+                    continue
+                ys = np.clip(side[:, 1], c.points[0, 1], c.points[-1, 1])
+                cx = np.interp(ys, c.points[:, 1], c.points[:, 0])
+                d = float(np.median(np.abs(cx - side[:, 0])))
+                if d < bd:
+                    best, bd = c, d
+            if best is not None:
+                best.role = role
+    return kept
+
+
+def extract_road_edges(drivable: np.ndarray, lane_curves: list[LaneCurve]) -> list[LaneCurve]:
+    """Left/right boundary of the road run in front of the camera (kerbs,
+    grass edges), skipped where it just touches the frame border or runs on
+    top of an already-traced lane line."""
+    h, w = drivable.shape[:2]
+    span = _drivable_span(drivable, w // 2)
+    if span is None:
+        return []
+    top, bottom = span
+    top = max(top, int(h * 0.40))
+    left, right = [], []
+    for y in np.linspace(bottom, top, 40).astype(int):
+        row = drivable[y]
+        c = w // 2
+        if not row[c]:
+            xs = np.flatnonzero(row)
+            if xs.size == 0:
+                continue
+            c = int(xs[np.argmin(np.abs(xs - c))])
+        zl = np.flatnonzero(row[:c] == 0)
+        zr = np.flatnonzero(row[c:] == 0)
+        lx = int(zl.max()) + 1 if zl.size else 0
+        rx = c + int(zr.min()) - 1 if zr.size else w - 1
+        if lx > 3:
+            left.append((lx, y))
+        if rx < w - 4:
+            right.append((rx, y))
+    out = []
+    for pts, sign in ((left, -1.0), (right, 1.0)):
+        if len(pts) < 12:
+            continue
+        a = np.array(pts, np.float32)
+        if a[:, 1].max() - a[:, 1].min() < h * 0.15:
+            continue
+        coeffs = np.polyfit(a[:, 1], a[:, 0], 1)
+        # Perspective: a left edge moves left as it comes towards the car
+        # (dx/dy < 0), a right edge moves right. Anything else is a guardrail,
+        # a parked car's outline or another false edge.
+        if coeffs[0] * sign < 0.15:
+            continue
+        resid = np.abs(np.polyval(coeffs, a[:, 1]) - a[:, 0])
+        if np.median(resid) > w * 0.02:
+            continue
+        ys = np.linspace(a[:, 1].min(), a[:, 1].max(), 14)
+        xs = np.polyval(coeffs, ys)
+        curve = LaneCurve(points=np.stack([xs, ys], 1).astype(np.float32), role="edge")
+        near_line = False
+        for c in lane_curves:
+            yy = np.clip(ys, c.points[0, 1], c.points[-1, 1])
+            if np.median(np.abs(np.interp(yy, c.points[:, 1], c.points[:, 0]) - xs)) < w * 0.03:
+                near_line = True
+                break
+        if not near_line:
+            out.append(curve)
+    return out
+
+
+def curves_to_norm(curves: list[LaneCurve], w: int, h: int) -> list[dict]:
+    return [{"p": [[round(float(x) / w, 4), round(float(y) / h, 4)] for x, y in c.points],
+             "r": {"ego_left": "L", "ego_right": "R", "edge": "E"}.get(c.role, "O"),
+             "d": 1 if c.dashed else 0} for c in curves]
+
+
+# ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
 DRIVABLE_COLOR = (120, 200, 0)      # BGR teal-green
@@ -480,6 +681,54 @@ def draw_segmentation(frame: np.ndarray, seg: SegmentationResult,
     # Lane markings on top, fully opaque so they pop.
     if lanes.any():
         frame[lanes] = LANE_LINE_COLOR
+
+
+EGO_LINE_COLOR = (90, 255, 140)     # BGR green, like driver-assist ego edges
+OTHER_LINE_COLOR = (255, 190, 70)   # BGR light blue for neighbouring lanes
+ROAD_EDGE_COLOR = (225, 225, 225)   # BGR light grey for kerbs / road edges
+
+
+def draw_adas_lanes(frame: np.ndarray, seg: SegmentationResult,
+                    ego_polygon: np.ndarray | None = None, ego_visible: bool = True,
+                    scale: float = 1.0) -> None:
+    """Driver-assist style: faint road, subtle ego lane, thin traced lane lines."""
+    h, w = frame.shape[:2]
+    mh, mw = seg.drivable.shape[:2]
+    sx, sy = w / max(1, mw), h / max(1, mh)
+    drivable = _resize_mask(seg.drivable, (h, w)).astype(bool)
+    if drivable.any():
+        tint = np.empty_like(frame)
+        tint[:] = DRIVABLE_COLOR
+        frame[drivable] = cv2.addWeighted(frame, 0.86, tint, 0.14, 0)[drivable]
+
+    if ego_polygon is not None and ego_visible and len(ego_polygon) >= 4:
+        mask = np.zeros((h, w), dtype=np.uint8)
+        cv2.fillPoly(mask, [ego_polygon.astype(np.int32)], 1)
+        mask &= cv2.dilate(drivable.astype(np.uint8), np.ones((9, 9), np.uint8))
+        ys, xs = np.nonzero(mask)
+        if ys.size:
+            y0, y1 = ys.min(), ys.max()
+            t = ((ys - y0) / max(1, y1 - y0)).astype(np.float32)[:, None]
+            col = np.array(DEPART_COLOR if seg.departure else EGO_FILL_BOTTOM, np.float32)
+            alpha = 0.05 + 0.20 * t
+            px = frame[ys, xs].astype(np.float32)
+            frame[ys, xs] = np.clip(px * (1 - alpha) + col * alpha, 0, 255).astype(np.uint8)
+
+    base = max(1, int(round(3 * scale)))
+    for c in seg.curves:
+        pts = c.points * np.array([sx, sy], np.float32)
+        ego = c.role in ("ego_left", "ego_right")
+        if c.role == "edge":
+            color = ROAD_EDGE_COLOR
+        else:
+            color = (DEPART_COLOR if seg.departure else EGO_LINE_COLOR) if ego else OTHER_LINE_COLOR
+        # Thinner towards the horizon, like a perspective-correct line.
+        for i in range(len(pts) - 1):
+            frac = (pts[i + 1][1] / h)
+            thick = max(1, int(round(base * (0.5 + frac) * (1.2 if ego else 0.9))))
+            p0 = tuple(int(v) for v in pts[i])
+            p1 = tuple(int(v) for v in pts[i + 1])
+            cv2.line(frame, p0, p1, color, thick, cv2.LINE_AA)
 
 
 def draw_lane_hud(frame: np.ndarray, seg: SegmentationResult, scale: float = 1.0,

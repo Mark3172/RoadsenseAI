@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { getVideoFrames, getVideoLanes, RAW } from "../api.js";
 import RoadLayer, { LaneGauge, laneSampleAt } from "../components/RoadLayer.jsx";
+import ObjectOverlay from "../components/ObjectOverlay.jsx";
 import { VIDEOS } from "../data.js";
 import { useLiveFeed } from "../useLive.js";
 import { playAlertSound } from "../sound.js";
@@ -126,6 +127,7 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
   const [usingProcessed, setUsingProcessed] = useState(false);
   const [lanes, setLanes] = useState(null);
   const [layers, setLayers] = useState({ road: true, lines: true, ego: true });
+  const [markStyle, setMarkStyle] = useState("adas");
   const sourceFps = Number(video?.source_fps) > 0 ? Number(video.source_fps) : 30;
 
   useEffect(() => {
@@ -292,8 +294,13 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
                   </>
                 )}
                 <button aria-pressed={showOverlay} onClick={() => setShowOverlay((s) => !s)}>
-                  <Activity size={11} style={{ verticalAlign: -1, marginRight: 4 }} />Boxes
+                  <Activity size={11} style={{ verticalAlign: -1, marginRight: 4 }} />Objects
                 </button>
+                {showOverlay && (
+                  <button onClick={() => setMarkStyle((m) => (m === "adas" ? "boxes" : "adas"))} title="Switch marker style">
+                    {markStyle === "adas" ? "Driver-assist" : "Boxes"}
+                  </button>
+                )}
               </div>
             }
           >
@@ -326,7 +333,8 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
               {!videoError && !usingProcessed && !(video?.raw || RAW[video?.id]) && <div className="sw-empty"><div>Raw video unavailable</div><small>Backend offline or the original clip could not be decoded.</small></div>}
               {videoReady && laneSample && anyLayer && <RoadLayer sample={laneSample} show={layers} />}
               {videoReady && laneSample && <LaneGauge sample={laneSample} />}
-              {videoReady && showOverlay && (usingProcessed || video?.raw || RAW[video?.id]) && overlayRows.map((d, i) => (
+              {videoReady && showOverlay && !usingProcessed && markStyle === "adas" && <ObjectOverlay rows={synced.rows} style="adas" />}
+              {videoReady && showOverlay && markStyle === "boxes" && (usingProcessed || video?.raw || RAW[video?.id]) && overlayRows.map((d, i) => (
                 <span
                   key={`${d.track_id || d.name}-${d.frame || i}`}
                   className="sw-dbox"

@@ -58,9 +58,33 @@ class BoxesTests(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         setattr(main, "OUTPUT_FOLDER", main.Path(self.tmpdir.name))
+        # These tests check pixels of the classic box renderer.
+        self._style = main.OVERLAY_STYLE
+        main.OVERLAY_STYLE = "boxes"
 
     def tearDown(self):
+        main.OVERLAY_STYLE = self._style
         self.tmpdir.cleanup()
+
+    def test_adas_style_draws_corner_brackets_only_for_confirmed_tracks(self):
+        main.OVERLAY_STYLE = "adas"
+        h, w = 480, 640
+        frames = [np.zeros((h, w, 3), dtype=np.uint8) for _ in range(3)]
+
+        def extractor(frame, polygon, name, calib):
+            if int(frame[0, 0, 0]) in (0, 1):
+                d = main.Detection(name='car', confidence=0.9, box=(300, 200, 450, 300), source='best.pt',
+                                   track_key='t0', distance_m=5.0, distance_method='width_fallback',
+                                   in_lane=True, lane_overlap=1.0, box_height_ratio=0.3)
+                d.measured_box = d.box
+                return [d]
+            return []
+
+        out = self._run_with_extractor(frames, extractor)
+        # bottom-right bracket corner: confirmed on frame 1 only
+        self.assertEqual(out[0][299, 449].sum(), 0)
+        self.assertGreater(out[1][299, 449].sum(), 0)
+        self.assertEqual(out[2][299, 449].sum(), 0)
 
     def _run_with_extractor(self, frames, extractor):
         cap = FakeCapture(frames)

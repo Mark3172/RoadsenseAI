@@ -82,6 +82,14 @@ SEG_INTERVAL = 1
 # times per second of video (<stem>_lanes.json).
 LANE_EXPORT_HZ = 10.0
 
+# Overlay style for the annotated video: "adas" (driver-assist look: traced
+# lane lines, ID + distance badges, debug HUD) or "boxes" (classic labelled
+# rectangles). Set with --style.
+OVERLAY_STYLE = "adas"
+CLASS_GLYPHS = {"car": "C", "truck": "T", "bus": "B", "motorcycle": "M", "bicycle": "b",
+                "person": "P", "dog": "A", "cat": "A", "cow": "A", "horse": "A", "sheep": "A",
+                "traffic light": "L", "stop sign": "S"}
+
 # When set (--progress-file), process_video writes {"frame", "total", "stage"}
 # JSON here every few frames so the web backend can show analysis progress.
 PROGRESS_FILE: Path | None = None
@@ -266,6 +274,9 @@ class Detection:
     # the track's lifetime so the label cannot flip sides between frames.
     label_side: str = "top"
     track_hits: int = 0
+    # Short, stable number shown on screen and in the dashboard (1, 2, 3...),
+    # assigned per video the first time a confirmed track appears.
+    display_id: int = 0
 
     @property
     def x1(self) -> int: return self.box[0]
@@ -1199,10 +1210,16 @@ class LaneTracker:
     is unreliable.
     """
 
-    def __init__(self, width: int, height: int, alpha: float = LANE_SMOOTH_ALPHA) -> None:
+    def __init__(self, width: int, height: int, alpha: float = LANE_SMOOTH_ALPHA,
+                 max_missed: int = MAX_LANE_MISSED_FRAMES, segmentation: bool = False) -> None:
         self.width = width
         self.height = height
         self.alpha = alpha
+        self.max_missed = max_missed
+        # Segmentation lanes have many vertices; the far (top) ones move a lot
+        # between frames on curves and crests, so judge jumps on the near half.
+        self.segmentation = segmentation
+        self.shown = False
         self.fallback = default_lane_polygon(width, height)
         self.polygon: np.ndarray | None = None
         self.confidence = 0.0
@@ -1230,6 +1247,9 @@ class LaneTracker:
         # per-vertex: reject if any vertex jumped more than 8 % of frame width
         max_vtx = 0.08 * self.width
         diffs = np.abs(candidate.astype(np.float32) - self.polygon.astype(np.float32))
+        if self.segmentation and len(candidate) > 4:
+            near = candidate[:, 1] >= np.median(candidate[:, 1])
+            return not np.any(diffs[near, 0] > 0.10 * self.width)
         if np.any(diffs[:, 0] > max_vtx):
             return False
         return True
@@ -1276,11 +1296,19 @@ class LaneTracker:
 
         # Coast briefly through gaps, then stop drawing rather than let a stale
         # or fallback shape drift across the road.
-        if self.polygon is not None and self.missed <= MAX_LANE_MISSED_FRAMES:
-            return self.polygon, self.confidence >= LANE_MIN_DRAW_CONFIDENCE, self.confidence
+        if self.polygon is not None and self.missed <= self.max_missed:
+            visible = self.confidence >= LANE_MIN_DRAW_CONFIDENCE
+            if visible:
+                self.shown = True
+            elif self.segmentation and self.shown:
+                # Still the lane we already trusted: coasting through a gap or
+                # rebuilding confidence after one. Keep it on screen.
+                visible = True
+            return self.polygon, visible, self.confidence
 
-        if self.missed > MAX_LANE_MISSED_FRAMES:
+        if self.missed > self.max_missed:
             self.polygon = None
+            self.shown = False
         return self.fallback, False, self.confidence
 
 
@@ -1626,7 +1654,10 @@ def render_lane_layer(frame: np.ndarray, seg: Any, polygon: np.ndarray, detected
         draw_lane(frame, polygon, detected, show_fallback=show_fallback)
         return
     vs = vis_scale(frame.shape[1], frame.shape[0])
-    roadseg.draw_segmentation(frame, seg, polygon if detected else None, detected, vs)
+    if OVERLAY_STYLE == "adas":
+        roadseg.draw_adas_lanes(frame, seg, polygon if detected else None, detected, vs)
+    else:
+        roadseg.draw_segmentation(frame, seg, polygon if detected else None, detected, vs)
     roadseg.draw_lane_hud(frame, seg, vs)
 
 
@@ -1722,6 +1753,120 @@ def draw_detection(frame: np.ndarray, d: Detection,
                 font, scale, color, thickness, cv2.LINE_AA)
 
 
+def draw_detection_adas(frame: np.ndarray, d: Detection,
+                        placed_labels: list[tuple[int, int, int, int]] | None = None) -> None:
+    """Driver-assist marker: corner brackets, contact dot, ID + distance badge."""
+    h, w = frame.shape[:2]
+    if not is_valid_bbox(d.box, (h, w)) or not (0 <= d.x1 < d.x2 <= w - 1 and 0 <= d.y1 < d.y2 <= h - 1):
+        return
+    vs = vis_scale(w, h)
+    color = LEVEL_COLORS[d.risk]
+    bw, bh = d.x2 - d.x1, d.y2 - d.y1
+    name = d.name.lower()
+    is_damage = name in ROAD_DAMAGE_CLASSES or "crack" in name or "pothole" in name
+    is_obstacle = name in OBSTACLE_CLASSES
+
+    if is_damage or is_obstacle:
+        # Ground hazard: diamond at the contact point plus a thin outline.
+        cx, cy = (d.x1 + d.x2) // 2, d.y2 - bh // 4
+        r = max(6, int(9 * vs))
+        diamond = np.array([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]], np.int32)
+        cv2.fillPoly(frame, [diamond], (0, 140, 255) if is_obstacle else color, cv2.LINE_AA)
+        cv2.polylines(frame, [diamond], True, (20, 20, 20), 1, cv2.LINE_AA)
+        cv2.rectangle(frame, (d.x1, d.y1), (d.x2, d.y2), color, 1, cv2.LINE_AA)
+    else:
+        # Corner brackets keep the object visible without boxing it in.
+        L = max(6, int(min(bw, bh) * 0.22))
+        t = max(2, int(round(2 * vs)))
+        for (x, y, dx, dy) in ((d.x1, d.y1, 1, 1), (d.x2, d.y1, -1, 1), (d.x1, d.y2, 1, -1), (d.x2, d.y2, -1, -1)):
+            cv2.line(frame, (x, y), (x + dx * L, y), color, t, cv2.LINE_AA)
+            cv2.line(frame, (x, y), (x, y + dy * L), color, t, cv2.LINE_AA)
+        # Contact point on the road, highlighted when the object is in our lane.
+        cx = (d.x1 + d.x2) // 2
+        if d.in_lane:
+            cv2.line(frame, (d.x1 + bw // 6, d.y2), (d.x2 - bw // 6, d.y2), (90, 255, 140), max(2, t), cv2.LINE_AA)
+        cv2.circle(frame, (cx, d.y2), max(3, int(4 * vs)), color, -1, cv2.LINE_AA)
+
+    # Badge: [glyph/ID circle][distance] above the object.
+    glyph = str(d.display_id) if 0 < d.display_id < 1000 else CLASS_GLYPHS.get(name, name[:1].upper())
+    dist = "--" if not math.isfinite(d.distance_m) else f"{d.distance_m:.0f}" if d.distance_m >= 10 else f"{d.distance_m:.1f}"
+    ttc = "" if not math.isfinite(d.ttc_s) else f" {d.ttc_s:.1f}s"
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    fs = 0.5 * vs
+    th_ = max(1, int(round(1.4 * vs)))
+    text = f"{dist}m{ttc}"
+    (tw, tht), base = cv2.getTextSize(text, font, fs, th_)
+    r = max(8, int(10 * vs))
+    pad = max(3, int(4 * vs))
+    bwid = 2 * r + pad + tw + pad
+    bhgt = max(2 * r, tht + base + 2 * pad)
+    bx = int(np.clip((d.x1 + d.x2) // 2 - bwid // 2, 0, w - bwid))
+    by = int(np.clip(d.y1 - bhgt - max(4, int(6 * vs)), 0, h - bhgt))
+    rect = (bx, by, bx + bwid, by + bhgt)
+    if placed_labels is not None:
+        for _ in range(6):
+            if not any(_rects_overlap(rect, o) for o in placed_labels):
+                break
+            by = max(0, by - bhgt - 2)
+            rect = (bx, by, bx + bwid, by + bhgt)
+        placed_labels.append(rect)
+    plate = frame[by:by + bhgt, bx:bx + bwid]
+    if plate.size:
+        cv2.addWeighted(np.zeros_like(plate), 0.55, plate, 0.45, 0, plate)
+    cv2.rectangle(frame, (bx, by), (bx + bwid - 1, by + bhgt - 1), color, 1, cv2.LINE_AA)
+    ccx, ccy = bx + r, by + bhgt // 2
+    cv2.circle(frame, (ccx, ccy), r - 1, color, -1, cv2.LINE_AA)
+    (gw, gh), _ = cv2.getTextSize(glyph, font, fs * 0.85, th_)
+    cv2.putText(frame, glyph, (ccx - gw // 2, ccy + gh // 2), font, fs * 0.85, (15, 15, 15), th_, cv2.LINE_AA)
+    cv2.putText(frame, text, (bx + 2 * r + pad, by + bhgt - pad - base // 2), font, fs, (245, 245, 245), th_, cv2.LINE_AA)
+    # Thin leader from badge to object.
+    cv2.line(frame, (ccx, by + bhgt), ((d.x1 + d.x2) // 2, d.y1), color, 1, cv2.LINE_AA)
+
+
+def draw_object(frame: np.ndarray, d: Detection, placed: list[tuple[int, int, int, int]]) -> None:
+    if OVERLAY_STYLE == "adas":
+        draw_detection_adas(frame, d, placed)
+    else:
+        draw_detection(frame, d, placed, 0)
+
+
+def draw_debug_hud(frame: np.ndarray, detections: list[Detection], seg: Any, fps: float,
+                   level: str, low_light: bool, model_name: str) -> None:
+    """Top-left telemetry block in the style of a driver-assist debug view."""
+    h, w = frame.shape[:2]
+    vs = vis_scale(w, h)
+    closest = min((d.distance_m for d in detections if d.in_lane and math.isfinite(d.distance_m)), default=None)
+    min_ttc = min((d.ttc_s for d in detections if math.isfinite(d.ttc_s)), default=None)
+    n_lanes = sum(1 for c in (getattr(seg, "curves", []) or []) if c.role != "edge")
+    ego_l = any(c.role == "ego_left" for c in (getattr(seg, "curves", []) or []))
+    ego_r = any(c.role == "ego_right" for c in (getattr(seg, "curves", []) or []))
+    lines = [
+        (f"STATUS {level}", LEVEL_COLORS.get(level, (255, 255, 255))),
+        (f"Vision fps: {fps:4.1f}   model: {model_name}", (235, 235, 235)),
+        (f"Objects: {len(detections)}   in lane: {sum(d.in_lane for d in detections)}", (235, 235, 235)),
+        (f"Lead: {'--' if closest is None else f'{closest:.1f} m'}   min TTC: {'--' if min_ttc is None else f'{min_ttc:.1f} s'}", (235, 235, 235)),
+    ]
+    if seg is not None:
+        off = getattr(seg, "lane_offset", 0.0)
+        lines += [
+            (f"Lanes: {n_lanes}  L:{int(ego_l)} R:{int(ego_r)}   offset: {'L' if off < 0 else 'R'}{abs(off) * 100:.0f}%", (235, 235, 235)),
+            (f"Road: {getattr(seg, 'drivable_ratio', 0.0) * 100:.0f}%   drift: {getattr(seg, 'departure', '') or 'none'}", (235, 235, 235)),
+        ]
+    lines.append((f"{low_light:.0f} LOW_LIGHT", (120, 220, 255) if low_light else (170, 170, 170)))
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    fs = 0.48 * vs
+    lh = int(20 * vs)
+    x0, y0 = int(12 * vs), int(12 * vs)
+    bw = int(360 * vs)
+    bh = lh * len(lines) + int(10 * vs)
+    roi = frame[y0:y0 + bh, x0:x0 + bw]
+    if roi.size:
+        cv2.addWeighted(np.zeros_like(roi), 0.45, roi, 0.55, 0, roi)
+    for i, (text, color) in enumerate(lines):
+        cv2.putText(frame, text, (x0 + int(8 * vs), y0 + lh * (i + 1)), font, fs, color,
+                    max(1, int(round(1.3 * vs))), cv2.LINE_AA)
+
+
 def draw_panel(frame: np.ndarray, level: str, action: str, count: int, fps: float, ttc: float, rule_id: str = "", explanation: str = "") -> None:
     h, w = frame.shape[:2]
     vs = vis_scale(w, h)
@@ -1771,7 +1916,7 @@ def _scale_detection(d: Detection, sx: float, sy: float) -> Detection:
         rule_id=d.rule_id, explanation=d.explanation,
         decision_source=d.decision_source, rule_priority=d.rule_priority,
         decision_trace=d.decision_trace, tracking_source=d.tracking_source,
-        label_side=d.label_side,
+        label_side=d.label_side, display_id=d.display_id,
     )
 
 
@@ -2007,6 +2152,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
         detection_frame_no: int = 0
         capture_timestamp: float = 0.0
         seg: Any = None
+        low_light: bool = False
 
     # Initialize resources and shared state
     voice = VoiceAlert(voice_enabled)
@@ -2117,9 +2263,18 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
             # cached detections for frames without fresh detection
             # Segmentation lanes are far steadier than Hough edges, so they can
             # follow the measurement more closely without visible shake.
-            lane_tracker = LaneTracker(w, h, alpha=SEG_LANE_SMOOTH_ALPHA if segmenter is not None else LANE_SMOOTH_ALPHA)
+            if segmenter is not None:
+                # Hold the last segmented lane for up to ~1 s of video when a
+                # frame's fit fails, instead of falling back to the wide fixed
+                # corridor, which marked cars in neighbouring lanes "in lane".
+                lane_tracker = LaneTracker(w, h, alpha=SEG_LANE_SMOOTH_ALPHA,
+                                           max_missed=max(MAX_LANE_MISSED_FRAMES, int(round(source_fps))),
+                                           segmentation=True)
+            else:
+                lane_tracker = LaneTracker(w, h)
             last_seg = None
             last_departure = ""
+            display_ids: dict[str, int] = {}
             while not stop_event.is_set():
                 item = read_q.get()
                 if item is SENTINEL:
@@ -2196,13 +2351,15 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                             "dep": seg.departure,
                             "road": roadseg.mask_to_norm_contours(seg.drivable),
                             "lines": roadseg.lane_line_polylines(seg.lane_lines),
+                            "curves": roadseg.curves_to_norm(seg.curves, w, h),
                         })
                     # Snapshot so a reused mask keeps this frame's lane status.
                     seg = roadseg.SegmentationResult(
                         drivable=seg.drivable, lane_lines=seg.lane_lines,
                         ego_polygon=seg.ego_polygon, ego_ok=bool(lane_visible),
                         lane_offset=seg.lane_offset, lane_width_px=seg.lane_width_px,
-                        departure=seg.departure, drivable_ratio=seg.drivable_ratio)
+                        departure=seg.departure, drivable_ratio=seg.drivable_ratio,
+                        curves=seg.curves)
                 if DEBUG_PERFORMANCE:
                     with _pipeline_lock:
                         pipeline_stats["stage_times"]["lane"].append(time.perf_counter() - _t)
@@ -2212,6 +2369,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                 )
 
                 detections: list[Detection] = []
+                frame_low_light = False
                 if fresh_detection:
                     try:
                         if extractor_callable is not None:
@@ -2226,6 +2384,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                             if frame_brightness(frame) < LOW_LIGHT_THRESHOLD:
                                 detect_frame = enhance_low_light(frame)
                                 stats.low_light_frames += 1
+                                frame_low_light = True
                             parts = [
                                 extract(common, detect_frame, COMMON_SOURCE, polygon, path.stem, calibrator),
                                 extract(custom, detect_frame, "best.pt", polygon, path.stem, calibrator),
@@ -2259,6 +2418,10 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                     # TTC/risk and rendering. This also collapses duplicate
                     # source/model rows to one physical track per frame.
                     detections = visible_tracks(detections)
+                    for d in detections:
+                        if d.track_key not in display_ids:
+                            display_ids[d.track_key] = len(display_ids) + 1
+                        d.display_id = display_ids[d.track_key]
                     if DEBUG_PERFORMANCE:
                         with _pipeline_lock:
                             pipeline_stats["stage_times"]["kalman"].append(time.perf_counter() - _t)
@@ -2376,6 +2539,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                     detection_frame_no=frame_no,
                     capture_timestamp=getattr(item, "capture_timestamp", 0.0),
                     seg=seg,
+                    low_light=frame_low_light,
                 )
 
                 # put processed result (may block for backpressure)
@@ -2418,7 +2582,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                 "distance_m", "distance_method", "closing_speed_mps", "ttc_s", "lane_overlap",
                 "x1", "y1", "x2", "y2",
                 "in_lane", "risk", "action", "decision_source", "rule_id", "rule_priority",
-                 "competing_rules", "decision_trace", "explanation", "incident_image", "track_key"
+                 "competing_rules", "decision_trace", "explanation", "incident_image", "track_key", "track_id"
             ])
 
             while True:
@@ -2475,7 +2639,9 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                         placed_labels: list[tuple[int, int, int, int]] = []
                         for d in sorted(p.detections, key=lambda x: (-LEVEL_PRIORITY[x.risk], x.track_key)):
                             draw_d = _scale_detection(d, sx, sy)
-                            draw_detection(draw_frame, draw_d, placed_labels, 0)
+                            draw_object(draw_frame, draw_d, placed_labels)
+                        if OVERLAY_STYLE == "adas":
+                            draw_debug_hud(draw_frame, p.detections, p.seg, live_fps, p.level, p.low_light, COMMON_SOURCE)
                         incident_paths: dict[str, str] = {}
                         if p.frame_no == 1 or DETECTION_INTERVAL <= 1 or p.frame_no % DETECTION_INTERVAL == 0:
                             for d in p.detections:
@@ -2508,6 +2674,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                                      d.explanation,
                                      incident_paths.get(d.track_key, ""),
                                      d.track_key,
+                                     d.display_id,
                                 ])
                         writer.write(draw_frame)
                         next_frame += 1
@@ -2572,7 +2739,9 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                     frame_labels: list[tuple[int, int, int, int]] = []
                     for d in sorted(p.detections, key=lambda x: (-LEVEL_PRIORITY[x.risk], x.track_key)):
                         draw_d = _scale_detection(d, sx, sy)
-                        draw_detection(draw_frame, draw_d, frame_labels, 0)
+                        draw_object(draw_frame, draw_d, frame_labels)
+                    if OVERLAY_STYLE == "adas":
+                        draw_debug_hud(draw_frame, p.detections, p.seg, live_fps, p.level, p.low_light, COMMON_SOURCE)
 
                     # incidents and CSV (only write rows for frames where detections were run)
                     incident_paths: dict[str, str] = {}
@@ -2608,6 +2777,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                                      d.explanation,
                                      incident_paths.get(d.track_key, ""),
                                      d.track_key,
+                                     d.display_id,
                             ])
 
                     # writer and display must run on main thread
@@ -2681,6 +2851,14 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     summary = {
         "video": path.name,
         "frames": stats.frames,
+        # Geometry needed to place CSV boxes (processing coordinates) over the
+        # source video, and the true clip length for timeline positions.
+        "source_width": source_w,
+        "source_height": source_h,
+        "processing_width": w,
+        "processing_height": h,
+        "source_fps": round(float(source_fps), 6),
+        "duration_s": round(stats.frames / max(1e-6, float(source_fps)), 3),
         "total_detections": stats.total_detections,
         "risk_counts": dict(stats.level_counts),
         "object_counts": dict(stats.object_counts),
@@ -3038,7 +3216,7 @@ def aggregate_batch_summary(video_paths: list[Path]) -> dict:
 
 def main() -> None:
     global INFERENCE_DEVICE, DEBUG_PERFORMANCE, COMMON_SOURCE, IMAGE_SIZE, COMMON_MODEL_TTA
-    global COMMON_MODEL_CONFIDENCE, SEGMENTER, SEG_INTERVAL, PROGRESS_FILE
+    global COMMON_MODEL_CONFIDENCE, SEGMENTER, SEG_INTERVAL, PROGRESS_FILE, OVERLAY_STYLE
     parser = argparse.ArgumentParser(description="YOLO26 + YOLOPv2 + Prolog road hazard, lane and collision warning system")
     parser.add_argument("--source", help="Process one specific video file directly")
     parser.add_argument("--all", action="store_true", help="Batch-process every video in the videos/ folder, non-interactively")
@@ -3064,12 +3242,15 @@ def main() -> None:
     parser.add_argument("--seg-model", help="Road segmentation model (.onnx or TorchScript .pt). Default: models/yolopv2_seg_fp16.onnx")
     parser.add_argument("--no-seg", action="store_true", help="Disable pixel road/lane segmentation and use classic Hough lanes")
     parser.add_argument("--seg-interval", type=int, help="Segment every N frames (default: 1 on GPU, 2 on CPU)")
+    parser.add_argument("--style", choices=["adas", "boxes"], default="adas",
+                        help="Annotated-video look: adas (driver-assist lanes, ID/distance badges, HUD) or boxes (classic)")
     parser.add_argument("--progress-file", help="Write JSON progress here while processing (used by the web upload)")
     args = parser.parse_args()
 
     INFERENCE_DEVICE = select_device(args.device)
     DEBUG_PERFORMANCE = args.debug_performance
     PROGRESS_FILE = Path(args.progress_file) if args.progress_file else None
+    OVERLAY_STYLE = args.style
     print(f"Inference device: {INFERENCE_DEVICE}")
 
     common_weights, IMAGE_SIZE = resolve_common_model(args.model, args.quality)

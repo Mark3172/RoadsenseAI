@@ -73,15 +73,26 @@ export default function RoadLayer({ sample, show = { road: true, lines: true, eg
       {show.ego && ego && (
         <g className="sw-road-ego" data-departing={departing ? "1" : "0"}>
           <polygon points={pts(ego)} fill={`url(#ego-${gid})`} />
-          <polyline points={pts(sides.left)} className="edge" />
-          <polyline points={pts(sides.right)} className="edge" />
+          {!near.curves && <polyline points={pts(sides.left)} className="edge" />}
+          {!near.curves && <polyline points={pts(sides.right)} className="edge" />}
           <polyline points={pts(centre)} className="centre" />
         </g>
       )}
 
-      {show.lines && (near.lines || []).map((line, i) => (
-        <polyline key={`l${i}`} points={pts(line)} className="sw-road-line" filter={`url(#glow-${gid})`} />
-      ))}
+      {show.lines && (near.curves
+        // Traced lane lines: one curve per painted line, ego edges highlighted.
+        ? near.curves.map((c, i) => (
+          <polyline
+            key={`c${i}`}
+            points={pts(c.p)}
+            className="sw-lane-curve"
+            data-role={c.r}
+            data-departing={departing && (c.r === "L" || c.r === "R") ? "1" : "0"}
+          />
+        ))
+        : (near.lines || []).map((line, i) => (
+          <polyline key={`l${i}`} points={pts(line)} className="sw-road-line" filter={`url(#glow-${gid})`} />
+        )))}
     </svg>
   );
 }

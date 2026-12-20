@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Play, Pause, StepBack, StepForward, Download, FileText, Video as VideoIcon,
-  Waves, ScanLine, Activity,
+  ScanLine, Activity, Layers, Crosshair,
 } from "lucide-react";
-import { getVideoFrames } from "../api.js";
+import { getVideoFrames, getVideoLanes } from "../api.js";
+import RoadLayer, { LaneGauge, laneSampleAt } from "../components/RoadLayer.jsx";
+import ObjectOverlay from "../components/ObjectOverlay.jsx";
 import { VIDEOS } from "../data.js";
 import { Panel, Tag, levelColor, fmtTtc } from "../ui.jsx";
 import { useSettingsCtx } from "../App.jsx";
@@ -13,7 +15,33 @@ const mmss = (s) => {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 };
 
-const FRAME_S = 1 / 30;
+// Event time in seconds. Older catalogs only carry `pct`/`_t`.
+const eventTime = (e, duration) =>
+  Number.isFinite(+e?.time_s) ? +e.time_s
+    : Number.isFinite(+e?._t) ? +e._t
+      : duration ? (e.pct / 100) * duration : 0;
+
+// One row per track for the frame nearest `t` (frame numbers come from the CSV).
+function rowsAt(frames, t, fps) {
+  if (!frames.length) return { rows: [], frame: null };
+  const target = Math.max(1, Math.round(t * fps));
+  let best = null, bd = Infinity;
+  for (const f of frames) {
+    const fr = Number.isFinite(+f.frame) ? +f.frame : Math.round(f.t * fps);
+    const d = Math.abs(fr - target);
+    if (d < bd) { bd = d; best = fr; }
+  }
+  // Nothing detected within ~0.25 s: show nothing rather than a stale box.
+  if (bd > Math.max(2, fps * 0.25)) return { rows: [], frame: null };
+  const seen = new Map();
+  for (const f of frames) {
+    const fr = Number.isFinite(+f.frame) ? +f.frame : Math.round(f.t * fps);
+    if (fr !== best) continue;
+    const key = f.track_id || `${f.object}:${Math.round(f.x)}:${Math.round(f.y)}`;
+    if (!seen.has(key) || f.conf > seen.get(key).conf) seen.set(key, f);
+  }
+  return { rows: [...seen.values()], frame: best };
+}
 
 function buildReport(video, ev, engine) {
   const lines = [
@@ -62,11 +90,16 @@ export default function IncidentReplay({ videos }) {
   const [src, setSrc] = useState("");
   const [videoError, setVideoError] = useState(false);
   const [usingProcessed, setUsingProcessed] = useState(false);
-  const [rawMode, setRawMode] = useState(false);
+  const [markStyle, setMarkStyle] = useState("adas");
+  const [showLanes, setShowLanes] = useState(true);
+  const [lanes, setLanes] = useState(null);
+  const [stageRatio, setStageRatio] = useState(null);
   const [frames, setFrames] = useState([]);
   const [report, setReport] = useState(null);
   const [settings] = useSettingsCtx();
   const videoRef = useRef(null);
+  const fps = Number(video?.source_fps) > 0 ? Number(video.source_fps) : 30;
+  const FRAME_S = 1 / fps;
 
   useEffect(() => {
     if (!all.some((v) => v.id === videoId)) setVideoId(all[0]?.id);
@@ -84,24 +117,39 @@ export default function IncidentReplay({ videos }) {
     setUsingProcessed(!video?.raw);
     setSrc(video?.raw ? `/raw/${video.raw}` : video?.file ? `/videos/${video.file}` : "");
     if (!video?.id) return () => { current = false; };
+    setFrames([]);
+    setLanes(null);
+    setStageRatio(null);
     getVideoFrames(video.id).then((d) => { if (current) setFrames(Array.isArray(d?.frames) ? d.frames : []); });
+    getVideoLanes(video).then((d) => { if (current) setLanes(d && Array.isArray(d.frames) ? d : null); });
     return () => { current = false; };
   }, [video?.id]);
 
+  // Follow the presented frame every animation frame; timeupdate fires only
+  // ~4 times a second, which made boxes trail the footage.
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const el = videoRef.current;
+      if (el && el.duration) {
+        setCurrentTime(el.currentTime);
+        setDuration(el.duration);
+        setProgress((el.currentTime / el.duration) * 100);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [video?.id, src]);
+
   const ev = video?.events?.[active];
 
+  // The active event is the latest one at or before the playhead.
   const syncFromVideo = () => {
     const el = videoRef.current;
     if (!el || !el.duration) return;
-    const pct = (el.currentTime / el.duration) * 100;
-    setDuration(el.duration);
-    setCurrentTime(el.currentTime);
-    setProgress(pct);
-    let best = 0, bestDist = Infinity;
-    video.events.forEach((e, i) => {
-      const d = Math.abs(e.pct - pct);
-      if (d < bestDist) { bestDist = d; best = i; }
-    });
+    let best = 0;
+    video.events.forEach((e, i) => { if (eventTime(e, el.duration) <= el.currentTime + 0.05) best = i; });
     setActive(best);
   };
 
@@ -110,9 +158,24 @@ export default function IncidentReplay({ videos }) {
     const e = video?.events?.[i];
     if (!el || !e) return;
     setActive(i);
-    if (el.duration) el.currentTime = (e.pct / 100) * el.duration;
-    else setProgress(e.pct);
+    el.pause();
+    el.currentTime = eventTime(e, el.duration || video.duration_s || 0);
     setPlaying(false);
+  };
+
+  const live = useMemo(() => rowsAt(frames, currentTime, fps), [frames, currentTime, fps]);
+  const laneSample = useMemo(
+    () => (lanes && !usingProcessed ? laneSampleAt(lanes, currentTime * fps) : null),
+    [lanes, currentTime, fps, usingProcessed],
+  );
+  // HUD shows what is on screen now; the event panel keeps the flagged event.
+  const worst = useMemo(() => {
+    const prio = { SAFE: 0, CAUTION: 1, WARNING: 2, CRITICAL: 3 };
+    return live.rows.reduce((a, r) => (!a || (prio[r.risk] ?? 0) > (prio[a.risk] ?? 0) ? r : a), null);
+  }, [live.rows]);
+  const eventPct = (e) => {
+    const d = duration || video?.duration_s;
+    return d ? Math.min(100, (eventTime(e, d) / d) * 100) : e.pct;
   };
 
   const togglePlay = () => {
@@ -137,23 +200,9 @@ export default function IncidentReplay({ videos }) {
       .slice(0, 6);
   }, [frames, currentTime]);
 
-  const boxes = useMemo(() => {
-    if (!ev) return [];
-    const raw = ev.boxes || [];
-    if (!rawMode) return raw;
-    const seed = Math.sin(currentTime * 40 + active) * 2.4;
-    return raw.map((b, i) => ({
-      ...b,
-      x: b.x + seed * 0.8 + i * 0.6,
-      y: b.y + seed * 0.6,
-      w: b.w + Math.abs(seed) * 1.4,
-      h: b.h + Math.abs(seed) * 1.1,
-       tag: `${ev.object || "object"} ${Math.max(0.05, (+ev.confidence || 0) - 0.08 + seed / 20).toFixed(0)}%`,
-    }));
-  }, [ev, rawMode, currentTime, active]);
 
   const generate = () => {
-    const text = buildReport(video, ev, "YOLO11n + best.pt + SWI-Prolog");
+    const text = buildReport(video, ev, `${video?.models?.common || "YOLO11n"} + best.pt + ${video?.models?.segmentation ? "YOLOPv2 + " : ""}SWI-Prolog`);
     setReport(text);
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -195,18 +244,26 @@ export default function IncidentReplay({ videos }) {
             pad={false}
             right={
               <div className="sw-seg">
-                <button data-on={!rawMode ? "1" : "0"} onClick={() => setRawMode(false)}><ScanLine size={12} /> Tracked</button>
-                <button data-on={rawMode ? "1" : "0"} onClick={() => setRawMode(true)}><Waves size={12} /> Raw YOLO</button>
+                <button data-on={markStyle === "adas" ? "1" : "0"} onClick={() => setMarkStyle("adas")}><Crosshair size={12} /> Driver-assist</button>
+                <button data-on={markStyle === "boxes" ? "1" : "0"} onClick={() => setMarkStyle("boxes")}><ScanLine size={12} /> Boxes</button>
+                {lanes && !usingProcessed && (
+                  <button data-on={showLanes ? "1" : "0"} onClick={() => setShowLanes((v) => !v)}><Layers size={12} /> Lanes</button>
+                )}
               </div>
             }
           >
-            <div className="sw-stage">
+            <div className="sw-stage" style={stageRatio ? { aspectRatio: String(stageRatio) } : undefined}>
               {src && !videoError ? (
                 <video
                   ref={videoRef}
                   src={src}
                   muted playsInline loop
-                  onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    setDuration(v.duration);
+                    // Match the stage to the clip so % box coordinates line up.
+                    if (v.videoWidth && v.videoHeight) setStageRatio(v.videoWidth / v.videoHeight);
+                  }}
                   onTimeUpdate={syncFromVideo}
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
@@ -219,29 +276,18 @@ export default function IncidentReplay({ videos }) {
                    }}
                  />
                ) : <div className="sw-empty">Processed video unavailable for this clip.</div>}
-               {!usingProcessed && boxes.map((b, i) => (
-                <span
-                  key={i}
-                  className="sw-dbox"
-                  data-raw={rawMode ? "1" : "0"}
-                  style={{
-                    left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`,
-                    "--bc": levelColor(ev?.level),
-                  }}
-                >
-                  <em>
-                    <strong>{String(ev?.object || "object").replaceAll("_", " ")} {Number.isFinite(+ev?.confidence) ? (+ev.confidence).toFixed(2) : "--"} | {Number.isFinite(+ev?.distance_m) ? `${(+ev.distance_m).toFixed(1)}m` : "--"} | TTC:{Number.isFinite(+ev?.ttc_s) ? `${(+ev.ttc_s).toFixed(1)}s` : "--"} | {ev?.level || "SAFE"}</strong>
-                  </em>
-                </span>
-              ))}
+              {/* The annotated clip already has overlays burned in. */}
+              {!usingProcessed && showLanes && laneSample && <RoadLayer sample={laneSample} show={{ road: true, lines: true, ego: true }} />}
+              {!usingProcessed && laneSample && <LaneGauge sample={laneSample} />}
+              {!usingProcessed && <ObjectOverlay rows={live.rows} style={markStyle} />}
               <div className="sw-hud">
-                <div className="who" style={{ color: levelColor(ev?.level) }}>
-                  {ev?.level} — {ev?.action}
+                <div className="who" style={{ color: levelColor(worst?.risk || "SAFE") }}>
+                  {worst ? `${worst.risk} — ${String(worst.action || "").toUpperCase()}` : "NO OBJECTS THIS FRAME"}
                 </div>
                 <div className="who" style={{ color: "var(--muted)" }}>
-                  {ev?.distance_m ?? "—"} m · TTC {fmtTtc(ev?.ttc_s)} · {Number.isFinite(+ev?.confidence) ? Math.round(ev.confidence * 100) : "—"}%
+                  {worst ? `${worst.object} · ${worst.distance_m ?? "—"} m · TTC ${fmtTtc(worst.ttc_s)} · ${Math.round((+worst.conf || 0) * 100)}%` : `${video.events.length} flagged events in this clip`}
                 </div>
-                <div className="time">{mmss(currentTime)} / {duration ? mmss(duration) : video.duration}</div>
+                <div className="time">{live.frame != null ? `f${live.frame} · ` : ""}{mmss(currentTime)} / {duration ? mmss(duration) : video.duration}</div>
               </div>
             </div>
 
@@ -255,7 +301,7 @@ export default function IncidentReplay({ videos }) {
                     className="sw-tick"
                     data-on={i === active ? "1" : "0"}
                     onClick={() => seekTo(i)}
-                    style={{ left: `${e.pct}%`, background: levelColor(e.level) }}
+                    style={{ left: `${eventPct(e)}%`, background: levelColor(e.level) }}
                     aria-label={`${e.t} ${e.level}: ${e.label}`}
                   />
                 ))}
@@ -267,7 +313,7 @@ export default function IncidentReplay({ videos }) {
                 <button className="step" onClick={() => stepFrame(-1)} aria-label="Previous frame"><StepBack size={14} /></button>
                 <button className="step" onClick={() => stepFrame(1)} aria-label="Next frame"><StepForward size={14} /></button>
                 <span style={{ marginLeft: "auto" }}>
-                  {video.events.length} flagged events · {rawMode ? "raw" : "tracked"} output
+                  {video.events.length} flagged events · {live.rows.length} objects this frame
                 </span>
               </div>
             </div>

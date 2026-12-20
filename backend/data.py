@@ -130,6 +130,8 @@ def make_event(row: dict, t: float, duration: float, w: int, h: int) -> dict:
     action = row.get("action", "CONTINUE CAREFULLY").replace("_", " ").title()
     return {
         "t": mmss(t),
+        "time_s": round(t, 3),
+        "frame": int(_f(row.get("frame"))),
         "pct": round(min(100.0, max(0.0, t / duration * 100.0 if duration > 0 else 0.0)), 1),
         "level": risk,
         "object": obj,
@@ -233,10 +235,21 @@ class DataStore:
                         clean.append(r)
 
                 # Video resolution (used to normalise box coordinates).
-                w, h = self._video_size(stem, int(_f(summary.get("width"), 1280)), 720)
-                source_fps = self._video_fps(raw_name, 30.0)
+                # CSV boxes are in the pipeline's *processing* resolution,
+                # which is downscaled from sources wider than 1920 px.
+                if summary.get("processing_width") and summary.get("processing_height"):
+                    w, h = int(summary["processing_width"]), int(summary["processing_height"])
+                else:
+                    w, h = self._video_size(stem, int(_f(summary.get("width"), 1280)), 720)
+                    if w > 1920:
+                        w, h = 1920, int(round(h * 1920 / w))
+                source_fps = _f(summary.get("source_fps")) or self._video_fps(raw_name, 30.0)
                 clean = [r for r in clean if not _is_ego_row(r, w, h)]
-                duration = max((_f(r.get("video_time_s")) for r in clean), default=0.0)
+                # Timeline positions must use the clip's real length, not the
+                # time of the last detection, or every seek lands early.
+                duration = _f(summary.get("duration_s")) or (
+                    _f(summary.get("frames")) / source_fps if source_fps else 0.0
+                ) or max((_f(r.get("video_time_s")) for r in clean), default=0.0)
 
                 object_counts: dict[str, int] = {}
                 risk_counts: dict[str, int] = {}
@@ -268,6 +281,7 @@ class DataStore:
                     "location": meta.get("location", "Untagged route"),
                     "weather": meta.get("weather", "Unknown"),
                     "duration": mmss(duration),
+                    "duration_s": round(duration, 3),
                     "frames": int(_f(summary.get("frames"))),
                     "source_fps": source_fps,
                     "total_detections": sum(object_counts.values()),
@@ -378,7 +392,7 @@ class DataStore:
             "in_lane": str(r.get("in_lane", "False")).lower() == "true",
             "risk": r.get("risk", "SAFE"),
             "action": r.get("action", "").replace("_", " "),
-            "track_id": _track_id(r.get("track_key")),
+            "track_id": str(r.get("track_id") or "") or _track_id(r.get("track_key")),
         }
 
     def counts(self) -> dict:
