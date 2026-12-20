@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcw, Map as MapIcon, List, Box, Route, AlertTriangle, Info } from "lucide-react";
+import { RotateCcw, Map as MapIcon, List, Route, AlertTriangle, Info } from "lucide-react";
 import { Panel } from "../ui.jsx";
 import { NETWORK, ROUTABLE, compareTrip, getLayer, loadNetwork } from "../routeplanner/api.js";
 import { latestOnly, timeBand } from "../routeplanner/compare.js";
@@ -8,8 +8,6 @@ import SiteDrawer from "../routeplanner/SiteDrawer.jsx";
 import ModelEvidence, { DataSources } from "../routeplanner/ModelEvidence.jsx";
 import { BAND_COLOURS, ROUTE_COLOURS, clock, km, listSites, mins, plusMin } from "../routeplanner/format.js";
 import "../routeplanner/routeplanner.css";
-
-const Hotspot3D = React.lazy(() => import("../routeplanner/Hotspot3D.jsx"));
 
 // Safer Route Planner (RoadSense competition scope, checklist R01-R05, U01-U07).
 // Trip endpoints stay in this browser session only (sessionStorage) and are
@@ -383,20 +381,15 @@ export default function RoutePlanner() {
               <Panel
                 title="Map"
                 right={
-                  <div className="sw-seg" role="group" aria-label="Map, 3D or text list">
-                    <button data-on={st.view === "map" ? "1" : "0"} aria-pressed={st.view === "map"} onClick={() => set({ view: "map" })}><MapIcon size={13} /> Map</button>
-                    <button data-on={st.view === "3d" ? "1" : "0"} aria-pressed={st.view === "3d"} onClick={() => set({ view: "3d" })}><Box size={13} /> 3D</button>
+                  <div className="sw-seg" role="group" aria-label="Map or text list">
+                    <button data-on={st.view !== "list" ? "1" : "0"} aria-pressed={st.view !== "list"} onClick={() => set({ view: "map" })}><MapIcon size={13} /> Map</button>
                     <button data-on={st.view === "list" ? "1" : "0"} aria-pressed={st.view === "list"} onClick={() => set({ view: "list" })}><List size={13} /> Text list</button>
                   </div>
                 }
               >
-                {st.view === "map" ? (
+                {st.view !== "list" ? (
                   <RouteMap network={network} layer={layer} result={result} selected={st.selected}
                     onSelectRoute={(id) => set({ selected: id })} onOpenSite={openSite} openSite={st.site} />
-                ) : st.view === "3d" ? (
-                  <React.Suspense fallback={<div className="rp-3d" role="status"><span className="rp-3d-key">Loading 3D view…</span></div>}>
-                    <Hotspot3D network={network} layer={layer} result={result} selected={st.selected} onOpenSite={openSite} />
-                  </React.Suspense>
                 ) : (
                   <TextList result={result} layer={layer} network={network} />
                 )}
