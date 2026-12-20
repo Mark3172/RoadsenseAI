@@ -3,6 +3,7 @@ import { Palette, Volume2, RotateCcw, Info, Shield } from "lucide-react";
 import { Panel, Toggle } from "../ui.jsx";
 import { useSettingsCtx } from "../App.jsx";
 import { DEFAULTS } from "../settings.js";
+import { newestPipeline } from "../lib/pipeline.js";
 
 function Seg({ value, options, onChange }) {
   return (
@@ -16,7 +17,7 @@ function Seg({ value, options, onChange }) {
   );
 }
 
-export default function SettingsPage() {
+export default function SettingsPage({ videos }) {
   const [settings, update] = useSettingsCtx();
 
   return (
@@ -56,7 +57,8 @@ export default function SettingsPage() {
             </button>
             <div className="sw-engine" style={{ marginTop: 14 }}>
               <div className="row"><span>System</span><b>Safeway AI v2.0</b></div>
-              <div className="row"><span>Detection</span><b>YOLO11n + custom best.pt</b></div>
+              <div className="row"><span>Detection</span><b>{newestPipeline(videos) || "YOLO26s + road-damage best.pt"}</b></div>
+              <div className="row"><span>Distance</span><b>Auto ground-plane calibration from the lane</b></div>
               <div className="row"><span>Reasoning</span><b>SWI-Prolog expert system</b></div>
               <div className="row"><span>Backend</span><b>FastAPI + WebSocket</b></div>
             </div>

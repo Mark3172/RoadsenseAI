@@ -5,7 +5,7 @@ import { Panel } from "../ui.jsx";
 
 const QUALITY = [
   { id: "fast", label: "Fast", hint: "YOLO11n · quickest" },
-  { id: "balanced", label: "Balanced", hint: "YOLO26s · recommended" },
+  { id: "balanced", label: "Balanced", hint: "YOLO26s + ByteTrack · recommended" },
   { id: "accurate", label: "Accurate", hint: "YOLO26m @960 · slowest" },
 ];
 

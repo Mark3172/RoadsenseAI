@@ -356,6 +356,8 @@ def main() -> None:
             "lanes": lanes_name,
             "models": summary.get("models"),
             "lane_analysis": summary.get("lane_analysis"),
+            "tracking": summary.get("tracking"),
+            "distance_calibration": summary.get("distance_calibration"),
         })
         print(f"Built {stem}: {len(events)} events, {sum(object_counts.values())} rows, {w}x{h}")
 

@@ -76,9 +76,11 @@ function buildReport(video, ev, engine) {
   return lines.join("\n");
 }
 
-export default function IncidentReplay({ videos }) {
+export default function IncidentReplay({ videos, initialVideoId }) {
   const all = Array.isArray(videos) && videos.length ? videos : VIDEOS;
-  const [videoId, setVideoId] = useState(all[0]?.id);
+  const [videoId, setVideoId] = useState(
+    all.some((v) => v.id === initialVideoId) ? initialVideoId : all[0]?.id,
+  );
   const selected = all.find((v) => v.id === videoId) || all[0];
   const video = selected ? { ...selected, events: Array.isArray(selected.events) ? selected.events : [] } : null;
 
@@ -202,7 +204,7 @@ export default function IncidentReplay({ videos }) {
 
 
   const generate = () => {
-    const text = buildReport(video, ev, `${video?.models?.common || "YOLO11n"} + best.pt + ${video?.models?.segmentation ? "YOLOPv2 + " : ""}SWI-Prolog`);
+    const text = buildReport(video, ev, `${video?.models?.common || "YOLO"} + best.pt + ${video?.models?.segmentation ? "YOLOPv2 + " : ""}SWI-Prolog`);
     setReport(text);
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);

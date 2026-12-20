@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { Video as VideoIcon, Play } from "lucide-react";
+import { Video as VideoIcon, Play, RadioTower, History } from "lucide-react";
+import { pipelineChips } from "../lib/pipeline.js";
 import { Panel, Tag } from "../ui.jsx";
 
 // Responsive video card used by the Videos library and landing page.
-export default function VideoPanel({ video }) {
+export default function VideoPanel({ video, onOpen }) {
+  const chips = pipelineChips(video);
   const [playing, setPlaying] = useState(false);
 
   return (
@@ -37,6 +39,17 @@ export default function VideoPanel({ video }) {
             <span><b>{video.total_detections}</b> detections</span>
             <Tag level={video.overall_risk} />
           </div>
+          {chips.length > 0 && (
+            <div className="sw-pipechips">
+              {chips.map((c) => <span key={c.k} title={c.k}>{c.v}</span>)}
+            </div>
+          )}
+          {onOpen && (
+            <div className="sw-cardactions">
+              <button onClick={() => onOpen(video.id, "command")}><RadioTower size={13} /> Live Detection</button>
+              <button onClick={() => onOpen(video.id, "replay")}><History size={13} /> Incident Replay</button>
+            </div>
+          )}
         </div>
       </div>
     </Panel>

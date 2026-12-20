@@ -298,6 +298,8 @@ class DataStore:
                     "stem": stem,
                     "models": summary.get("models"),
                     "lane_analysis": summary.get("lane_analysis"),
+                    "tracking": summary.get("tracking"),
+                    "distance_calibration": summary.get("distance_calibration"),
                     "lanes": f"{stem}_lanes.json" if (self.output / f"{stem}_lanes.json").exists() else None,
                 }
                 self.videos.append(video)

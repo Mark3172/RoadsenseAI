@@ -127,12 +127,12 @@ export default function App() {
                   onOpenVideo={(id) => { setFocusVideo(id); reloadVideos().then(() => go("command")); }}
                 />
               )}
-              {page === "replay" && <IncidentReplay videos={videos} />}
-              {page === "videos" && <Videos videos={videos} />}
+              {page === "replay" && <IncidentReplay videos={videos} initialVideoId={focusVideo} />}
+              {page === "videos" && <Videos videos={videos} onOpen={(id, target) => { setFocusVideo(id); go(target || "command"); }} />}
               {page === "analytics" && <Analytics videos={videos} />}
               {page === "simulator" && <WhatIfSimulator videos={videos} />}
               {page === "alerts" && <AlertCenter videos={videos} />}
-              {page === "settings" && <SettingsPage />}
+              {page === "settings" && <SettingsPage videos={videos} />}
               {page === "routes" && <RoutePlanner />}
             </SafetyErrorBoundary>
           </div>

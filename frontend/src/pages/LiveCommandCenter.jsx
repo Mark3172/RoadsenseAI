@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { detectorLabel } from "../lib/pipeline.js";
 import {
   Activity, RadioTower, Gauge, Timer, Car, Users, Cone, BellRing,
   ShieldAlert, ShieldCheck, Volume2, Layers,
@@ -213,18 +214,23 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
 
   const minTtc = useMemo(() => {
     let m = Infinity;
-    synced.rows.forEach((d) => { if (Number.isFinite(+d.ttc_s)) m = Math.min(m, +d.ttc_s); });
+    synced.rows.forEach((d) => {
+      if (d.ttc_s !== null && d.ttc_s !== "" && d.ttc_s !== undefined && Number.isFinite(+d.ttc_s)) m = Math.min(m, +d.ttc_s);
+    });
     return Number.isFinite(m) ? m.toFixed(1) : "—";
   }, [synced.rows]);
 
   // The processed clip already has the lane layer burned in, so only draw the
   // vector layer over the raw camera video.
-  const laneSample = useMemo(
-    () => (lanes && !usingProcessed ? laneSampleAt(lanes, curTime * sourceFps) : null),
-    [lanes, curTime, sourceFps, usingProcessed],
+  const laneInfo = useMemo(
+    () => (lanes ? laneSampleAt(lanes, curTime * sourceFps) : null),
+    [lanes, curTime, sourceFps],
   );
-  const segLane = laneSample?.cur;
-  const laneDep = segLane ? (segLane.dep ? 1 : 0) : synced.rows.filter((d) => !d.in_lane).length;
+  const laneSample = usingProcessed ? null : laneInfo;
+  const segLane = laneInfo?.cur;
+  // Lane departure comes only from the lane geometry; objects outside the
+  // lane say nothing about where the car itself is.
+  const laneDep = segLane?.dep ? 1 : 0;
   const anyLayer = layers.road || layers.lines || layers.ego;
 
   const kpi = useMemo(() => {
@@ -376,7 +382,7 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
                   <div className="row" key={i}>
                     <i className="dot" style={{ background: levelColor(d.risk) }} />
                     <div className="grow sw-truncate">
-                      <span style={{ textTransform: "capitalize" }}>{d.name}</span>
+                      <span style={{ textTransform: "capitalize" }}>{d.name || d.object}{d.track_id ? ` #${d.track_id}` : ""}</span>
                       <small>{d.in_lane ? "in lane" : "off lane"} · {d.distance_m} m · TTC {fmtTtc(d.ttc_s)}</small>
                     </div>
                     <b style={{ color: levelColor(d.risk), fontFamily: "var(--data)" }}>{Math.round(d.conf * 100)}%</b>
@@ -421,10 +427,12 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
             <div className="sw-engine">
               <div className="row"><span>Detector</span><b>{detectorLabel(video?.models)}</b></div>
               <div className="row"><span>Road model</span><b>{video?.models?.segmentation ? "YOLOPv2 pixel segmentation" : "Classic edge lanes"}</b></div>
+              <div className="row"><span>Tracking</span><b>{video?.tracking?.method === "bytetrack" ? "ByteTrack + Kalman" : "Kalman (grid keys)"}</b></div>
+              <div className="row"><span>Distance</span><b>{video?.distance_calibration?.method === "auto_lane_ground" ? `Lane-calibrated (cam ≈${video.distance_calibration.camera_height_m_est} m)` : "Object-width prior"}</b></div>
               <div className="row"><span>Reasoning</span><b>{feed ? (mode === "live" ? "SWI-Prolog live" : "Rule mirror") : "—"}</b></div>
               <div className="row"><span>Source clip</span><b>{String(video?.title || video?.id || "—").split("—")[0]}</b></div>
               <div className="row"><span>Weather</span><b>{video?.weather}</b></div>
-              <div className="row"><span>Lane watch</span><b style={{ color: laneDep ? "var(--warning)" : "var(--safe)" }}>{segLane ? (segLane.dep ? `Drifting ${segLane.dep.toLowerCase()}` : segLane.ok ? "In lane" : "Searching") : laneDep ? "Departure" : "In lane"}</b></div>
+              <div className="row"><span>Lane watch</span><b style={{ color: laneDep ? "var(--warning)" : "var(--safe)" }}>{segLane ? (segLane.dep ? `Drifting ${segLane.dep.toLowerCase()}` : segLane.ok ? "In lane" : "Searching") : "—"}</b></div>
               <div className="row"><span>Voice alerts</span><b style={{ color: settings.sound ? "var(--safe)" : "var(--faint)" }}><Volume2 size={12} style={{ verticalAlign: -2, marginRight: 5 }} />{settings.sound ? "Enabled" : "Muted"}</b></div>
             </div>
           </Panel>
@@ -434,13 +442,6 @@ export default function LiveCommandCenter({ videos, initialVideoId }) {
   );
 }
 
-function detectorLabel(models) {
-  const name = models?.common;
-  if (!name) return "YOLO11n + custom best.pt";
-  const pretty = String(name).replace(/^yolo/i, "YOLO").replace(/(\d+)([nsmlx])$/i, (_, v, s) => `${v}${s.toLowerCase()}`);
-  const size = models.common_image_size ? ` @${models.common_image_size}` : "";
-  return `${pretty}${size} + road-damage best.pt`;
-}
 
 const SparkMini = ({ values, color }) => (
   <span className="sw-spark-mini">

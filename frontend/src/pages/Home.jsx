@@ -1,9 +1,10 @@
 import React from "react";
-import { RadioTower, History, Clapperboard, BarChart3, SlidersHorizontal } from "lucide-react";
+import { RadioTower, History, Clapperboard, BarChart3, SlidersHorizontal, UploadCloud } from "lucide-react";
 import HeroSection from "../components/HeroSection.jsx";
 
 const FEATURES = [
-  { id: "command", icon: RadioTower, title: "Live hazard detection", body: "Watch the YOLO + Prolog pipeline detect vehicles, pedestrians, potholes and collision risk in real time on each camera feed." },
+  { id: "command", icon: RadioTower, title: "Live hazard detection", body: "Driver-assist view: traced lane lines, your lane, and every tracked vehicle, pedestrian and pothole with its ID, distance and time to collision." },
+  { id: "analyze", icon: UploadCloud, title: "Analyze your own video", body: "Drop in any dashcam clip. The pipeline detects, tracks and reasons over it, then opens it in Live Detection and Incident Replay." },
   { id: "replay", icon: History, title: "Incident replay", body: "Seek back through the current footage and step through the exact detections, risk levels and decisions behind every alert." },
   { id: "videos", icon: Clapperboard, title: "Detection archive", body: "Annotated clips from every pipeline run — searchable by severity, with bounding boxes and risk tags burned in." },
   { id: "analytics", icon: BarChart3, title: "Safety analytics", body: "Best-safe, worst-risk and average-baseline scores per session, plus detection and risk distributions across every recording." },

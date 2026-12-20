@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Film, ScanLine, ShieldAlert, Timer, Gauge } from "lucide-react";
 import { getAnalytics } from "../api.js";
 import { Panel, Kpi, ScoreGauge, HBars, levelColor, levelHue } from "../ui.jsx";
+import { prettyModel } from "../lib/pipeline.js";
 
 const W = 620, H = 210, PAD = { l: 34, r: 12, t: 16, b: 28 };
 
@@ -34,46 +35,29 @@ function LineChart({ labels, values, color = "var(--gold)" }) {
   );
 }
 
-function GroupedBars({ labels, series }) {
+function StackedRows({ labels, series }) {
   labels = Array.isArray(labels) ? labels : [];
-  series = Array.isArray(series) ? series.map((s) => ({ ...s, values: Array.isArray(s.values) ? s.values.map((v) => Number.isFinite(+v) ? +v : 0) : [] })) : [];
-  if (!labels.length || !series.length) return <div className="sw-empty--panel">No hazard trend data available.</div>;
-  const groups = labels.length;
-  const bw = 34, gap = 6;
-  const width = Math.min(W - PAD.l - PAD.r, groups * (bw * series.length + gap * (series.length - 1) + 24));
-  const x0 = PAD.l;
-  const max = Math.max(...series.flatMap((s) => s.values), 1) * 1.12;
+  series = Array.isArray(series) ? series.map((s) => ({ ...s, values: Array.isArray(s.values) ? s.values.map((v) => (Number.isFinite(+v) ? +v : 0)) : [] })) : [];
+  if (!labels.length || !series.length) return <div className="sw-empty--panel">No hazard data available.</div>;
+  const totals = labels.map((_, i) => series.reduce((sum, s) => sum + (s.values[i] || 0), 0));
+  const max = Math.max(...totals, 1);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="sw-chart">
-      <text x={PAD.l} y={H - PAD.b + 16} fontSize="10" fill="var(--faint)">clip</text>
-      {labels.map((l, g) => {
-        let xx = x0 + g * ((width - PAD.l) / groups);
-        return (
-          <g key={l}>
-            {series.map((s, i) => {
-              const h = (s.values[g] / max) * (H - PAD.t - PAD.b);
-              const bx = xx + i * (bw + gap);
-              return (
-                <g key={s.name}>
-                  <rect x={bx} y={H - PAD.b - h} width={bw} height={h} rx="3" fill={s.color} opacity="0.9" />
-                  {s.values[g] > 0 && <text x={bx + bw / 2} y={H - PAD.b - h - 5} textAnchor="middle" fontSize="9" fill={s.color}>{s.values[g]}</text>}
-                </g>
-              );
-            })}
-            <text x={xx + (bw * series.length + gap * (series.length - 1)) / 2} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--muted)">{l}</text>
-            xx += (width - PAD.l) / groups;
-          </g>
-        );
-      })}
-      <g>
-        {series.map((s, i) => (
-          <g key={s.name} transform={`translate(${x0 + 6 + i * 110}, 8)`}>
-            <rect width="10" height="10" rx="2" fill={s.color} />
-            <text x={16} y={9.5} fontSize="10" fill="var(--muted)">{s.name}</text>
-          </g>
-        ))}
-      </g>
-    </svg>
+    <div className="sw-stackrows">
+      <div className="sw-legend">
+        {series.map((s) => <div key={s.name}><i className="sw-dot" style={{ background: s.color }} />{s.name}</div>)}
+      </div>
+      {labels.map((label, i) => (
+        <div className="row" key={`${label}-${i}`}>
+          <span className="l" title={label}>{String(label).split("—")[0]}</span>
+          <span className="t">
+            {series.map((s) => (s.values[i] ? (
+              <i key={s.name} title={`${s.name}: ${s.values[i]}`} style={{ width: `${(s.values[i] / max) * 100}%`, background: s.color }} />
+            ) : null))}
+          </span>
+          <b>{totals[i].toLocaleString()}</b>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -100,6 +84,34 @@ function DailyStack({ daily }) {
         );
       })}
     </svg>
+  );
+}
+
+function PipelineQuality({ videos }) {
+  const rows = (Array.isArray(videos) ? videos : []).filter((v) => v?.models || v?.lane_analysis);
+  if (!rows.length) return <div className="sw-empty--panel">Process a clip to see pipeline details.</div>;
+  return (
+    <table className="sw-quality-table">
+      <thead>
+        <tr><th>Clip</th><th>Detector</th><th>Ego-lane coverage</th><th>Tracking</th><th>Distance</th><th>Detections</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((v) => {
+          const lane = v.lane_analysis || {};
+          const cov = lane.method === "yolopv2_pixel_segmentation" ? Math.round((lane.ego_lane_coverage || 0) * 100) : null;
+          return (
+            <tr key={v.id}>
+              <td title={v.title}>{String(v.title || v.id).split("—")[0]}</td>
+              <td>{prettyModel(v.models?.common) || "—"}</td>
+              <td>{cov === null ? "classic" : <><span className="sw-meter"><i style={{ width: `${cov}%` }} /></span>{cov}%</>}</td>
+              <td>{v.tracking?.method === "bytetrack" ? "ByteTrack" : "grid"}</td>
+              <td>{v.distance_calibration?.method === "auto_lane_ground" ? "lane-calibrated" : "width prior"}</td>
+              <td>{(v.total_detections ?? 0).toLocaleString()}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -142,7 +154,11 @@ export default function Analytics({ videos }) {
         {kpis.map((k) => <Kpi key={k.label} {...k} />)}
       </div>
 
-      <div className="sw-2col" style={{ gridTemplateColumns: "300px minmax(0,1fr)" }}>
+      <Panel title="Pipeline per clip" right={<span className="sw-eyebrow">models, lanes, tracking</span>}>
+        <PipelineQuality videos={videos} />
+      </Panel>
+
+      <div className="sw-2col" style={{ gridTemplateColumns: "300px minmax(0,1fr)", marginTop: 16 }}>
         <div className="sw-stack">
           <Panel title="Overall safety score">
              <ScoreGauge score={Number.isFinite(+data.safety_score) ? +data.safety_score : 0} />
@@ -191,9 +207,9 @@ export default function Analytics({ videos }) {
              <DailyStack daily={daily} />
           </Panel>
 
-          <div className="sw-2col" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)" }}>
-            <Panel title="Hazards by clip">
-              <GroupedBars
+          <div className="sw-stack">
+            <Panel title="Hazards by clip" right={<span className="sw-eyebrow">detections per class</span>}>
+              <StackedRows
                 labels={trend.labels}
                 series={[
                   { name: "Vehicles", color: "#94A3B8", values: trend.vehicles },
