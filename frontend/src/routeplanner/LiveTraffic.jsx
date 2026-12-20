@@ -272,8 +272,9 @@ function KeySetup({ onSave }) {
       <div className="lt-setup">
         <p><KeyRound size={16} /> This view needs your own Google Maps API key. It stays on your computer and is never added to the code or sent to the RoadSense server.</p>
         <ol>
-          <li>Open <a href="https://console.cloud.google.com/google/maps-apis/start" target="_blank" rel="noreferrer">Google Cloud console → Google Maps Platform</a> and sign in. Create a project and add a billing account (Google gives a monthly free usage allowance).</li>
+          <li>Open <a href="https://console.cloud.google.com/google/maps-apis/start" target="_blank" rel="noreferrer">Google Cloud console → Google Maps Platform</a> and sign in. Create a project and add a billing account. Google asks for a card, but the steps below keep you inside the free allowance.</li>
           <li>Under <b>APIs &amp; Services → Library</b>, enable <b>Maps JavaScript API</b> and <b>Routes API</b>.</li>
+          <li><b>Cap spending so you are never charged:</b> under <b>APIs &amp; Services → Maps JavaScript API → Quotas</b>, set map loads per day to 300; under <b>Routes API → Quotas</b>, set requests per day to 150 (traffic-aware routes have a smaller free allowance). Then under <b>Billing → Budgets &amp; alerts</b>, create a budget of $1 with email alerts. A demo stays well inside Google's free monthly allowance.</li>
           <li>Under <b>Keys &amp; Credentials</b>, create an API key. Restrict it to <b>Websites</b>: add <code>http://localhost:5173/*</code> and <code>http://localhost:8000/*</code>, and limit it to those two APIs.</li>
           <li>Either paste it below (saved only in this browser), or put it in <code>frontend/.env.local</code> as <code>VITE_GOOGLE_MAPS_API_KEY=your-key</code> and restart <code>npm run dev</code>.</li>
         </ol>
