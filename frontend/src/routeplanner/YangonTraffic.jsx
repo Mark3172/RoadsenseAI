@@ -116,7 +116,18 @@ export default function YangonTraffic() {
     });
     map.attributionControl.addAttribution("Road data: OpenStreetMap via Overture · traffic colours are RoadSense estimates");
     m.current = { map, roads, routeLayer, base, renderer, fitted: null };
-    return () => { map.remove(); m.current = null; };
+    return () => {
+      // stop Leaflet's pending canvas redraw before the map goes away, or it
+      // draws on a removed canvas ("Cannot read properties of undefined")
+      map.off();
+      map.stop();
+      routeLayer.clearLayers();
+      roadLayer.clearLayers();
+      if (renderer._redrawRequest) L.Util.cancelAnimFrame(renderer._redrawRequest);
+      renderer._redrawRequest = null;
+      map.remove();
+      m.current = null;
+    };
   }, []);
 
   useEffect(() => {

@@ -156,7 +156,7 @@ export function routes(data, fromNode, toNode, hour, weekend) {
 
 function describe(data, est, p, jd) {
   let seconds = 0, freeSeconds = 0, length = 0;
-  const byBand = { free: 0, slow: 0, busy: 0 };
+  const byBand = { free: 0, slow: 0, busy: 0, heavy: 0 };
   const names = new Map();
   const pieces = [];
   let cur = p.nodes[0];

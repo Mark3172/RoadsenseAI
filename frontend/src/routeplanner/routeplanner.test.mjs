@@ -51,6 +51,10 @@ test("Yangon estimated traffic: rush hour is slower than night, routes stay conn
   assert.ok(peak[0].distance_m > 4000 && peak[0].distance_m < 12000, String(peak[0].distance_m));
   assert.deepEqual(peak.map((r) => r.id), ["A", "B", "C"].slice(0, peak.length));
   assert.ok(estimate(data, 17, false).some((e) => e.band === "busy"));
+  for (const r of peak) {
+    const total = Object.values(r.share).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(total - 1) < 1e-9 && Object.values(r.share).every(Number.isFinite), JSON.stringify(r.share));
+  }
   // every place can reach every other place
   for (const a of data.places) for (const b of data.places) if (a !== b) assert.ok(routes(data, a.node, b.node, 8, false).length, `${a.id}->${b.id}`);
 });
