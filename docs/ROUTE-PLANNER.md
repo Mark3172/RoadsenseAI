@@ -161,5 +161,7 @@ Weekday speed multiplier on main roads by hour: 1.0 at night, 0.6 at 07:00, 0.5 
 Basemaps (free, no key): Street = OpenStreetMap tiles, Satellite = Esri World Imagery with Esri place labels, Dark = OpenStreetMap darkened. CARTO basemaps now need a key, so they are not used. Main roads always show; smaller roads appear from zoom 14.5.
 These are assumptions to be replaced by measured Yangon speeds when available; they are not crash risk. No Yangon crash-risk flags are shown until records are confirmed.
 
+Places to pick: UIT (University of Information Technology, Parami Road; location from Overture places), Sule Pagoda, Shwedagon, University of Yangon, Hledan, Junction City, Kandawgyi, Myaynigone, Thamine, Insein, the airport, or any point clicked on the map. The page opens on Sule Pagoda to UIT. A place more than 100 m from a junction gets its own point on the nearest road.
+
 Roads: Overture Maps transportation theme (OpenStreetMap contributors, ODbL), central Yangon (96.08-96.25 E, 16.76-16.92 N), motorway to unclassified, largest connected piece. Rebuild with `python -m routeplanner.build_yangon_traffic`.
 Files: `frontend/src/routeplanner/YangonTraffic.jsx` (Leaflet map), `yangonTraffic.js` (estimate and routing), `yangon_roads.json`.

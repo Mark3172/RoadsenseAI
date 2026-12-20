@@ -53,7 +53,7 @@ function yangonNow() {
 
 const load = () => {
   const now = yangonNow();
-  const base = { from: "uni", to: "sule", hour: now.hour, weekend: now.weekend, basemap: "street" };
+  const base = { from: "sule", to: "uit", hour: now.hour, weekend: now.weekend, basemap: "street" };
   try { return { ...base, ...JSON.parse(sessionStorage.getItem(STORE) || "{}") }; } catch { return base; }
 };
 

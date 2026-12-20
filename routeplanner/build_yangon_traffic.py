@@ -46,6 +46,7 @@ MODEL = {
 PLACES = [
     ("sule", "Sule Pagoda (downtown)", 16.7748, 96.1588),
     ("shwedagon", "Shwedagon Pagoda", 16.7983, 96.1497),
+    ("uit", "UIT (University of Information Technology), Parami Rd", 16.8559, 96.1353),
     ("uni", "University of Yangon", 16.8296, 96.1350),
     ("hledan", "Hledan Junction", 16.8270, 96.1290),
     ("junction-city", "Junction City", 16.7795, 96.1530),
@@ -80,11 +81,35 @@ def build() -> dict:
     def nearest(lat, lng):
         return min(range(len(nodes)), key=lambda i: (nodes[i][0] - lat) ** 2 + ((nodes[i][1] - lng) * math.cos(math.radians(lat))) ** 2)
 
+    def split_at_nearest_vertex(lat, lng):
+        """Give a place its own node: split the nearest road at its closest shape point."""
+        best = None
+        for ei, e in enumerate(out_edges):
+            for k, p in enumerate(e["pts"]):
+                d = base.haversine((lat, lng), tuple(p))
+                if best is None or d < best[0]:
+                    best = (d, ei, k)
+        _, ei, k = best
+        e = out_edges[ei]
+        if k == 0:
+            return e["a"]
+        if k == len(e["pts"]) - 1:
+            return e["b"]
+        nodes.append(list(e["pts"][k]))
+        n = len(nodes) - 1
+        p1, p2 = e["pts"][: k + 1], e["pts"][k:]
+        l1 = round(sum(base.haversine(tuple(x), tuple(y)) for x, y in zip(p1, p1[1:])))
+        out_edges[ei] = {**e, "b": n, "pts": p1, "len": max(1, l1)}
+        out_edges.insert(ei + 1, {**e, "a": n, "pts": p2, "len": max(1, e["len"] - l1)})
+        return n
+
     places = []
     for pid, name, lat, lng in PLACES:
         if not (AREA[1] <= lat <= AREA[3] and AREA[0] <= lng <= AREA[2]):
             continue
         n = nearest(lat, lng)
+        if base.haversine((lat, lng), tuple(nodes[n])) > 100:
+            n = split_at_nearest_vertex(lat, lng)
         places.append({"id": pid, "name": name, "lat": lat, "lng": lng, "node": n,
                        "snap_m": round(base.haversine((lat, lng), tuple(nodes[n])))})
 

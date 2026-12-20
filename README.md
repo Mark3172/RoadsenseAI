@@ -216,7 +216,7 @@ are prepared. Later runs start straight away.
 
 The **Yangon traffic (estimated)** tab shows central Yangon's main roads coloured as free,
 slow, busy or heavy for the hour and weekday you choose, and suggests up to three quickest
-routes between two places (pick from the list or click the map).
+routes between two places (pick from the list, which includes UIT on Parami Road, or click the map).
 
 - **Map:** free Leaflet map with OpenStreetMap street, Esri satellite and dark basemaps. No
   API key, no card, no setup.
