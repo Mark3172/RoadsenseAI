@@ -133,11 +133,11 @@ export const LevelBar = ({ counts }) => (
   </>
 );
 
-export const Panel = ({ title, right, children, pad = true }) => (
+export const Panel = ({ title, right, children, pad = true, Icon }) => (
   <section className="sw-panel">
     {title && (
       <header className="sw-panel-h">
-        <h2>{title}</h2>
+        <h2>{Icon && <span className="sw-panel-ic" aria-hidden="true"><Icon size={14} /></span>}{title}</h2>
         {right}
       </header>
     )}
@@ -146,14 +146,12 @@ export const Panel = ({ title, right, children, pad = true }) => (
 );
 
 export const Kpi = ({ label, value, unit, accent, Icon }) => (
-  <div className="sw-kpi">
-    <div className="l">
-      {Icon && <Icon size={12} style={{ verticalAlign: -1, marginRight: 5, color: accent || "var(--gold)" }} />}
-      {label}
-    </div>
+  <div className="sw-kpi" style={{ "--k": accent || "var(--gold)" }}>
+    {Icon && <span className="sw-kpi-ic" aria-hidden="true"><Icon size={16} /></span>}
+    <div className="l">{label}</div>
     <div className="v" style={accent ? { color: accent } : undefined}>
       {value}
-      {unit && <span style={{ fontSize: 13, color: "var(--muted)", marginLeft: 4 }}>{unit}</span>}
+      {unit && <span className="sw-unit">{unit}</span>}
     </div>
   </div>
 );

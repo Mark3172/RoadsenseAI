@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Video as VideoIcon, Play, RadioTower, History } from "lucide-react";
 import { pipelineChips } from "../lib/pipeline.js";
-import { Panel, Tag } from "../ui.jsx";
+import { Panel, Tag, levelColor } from "../ui.jsx";
 
 // Responsive video card used by the Videos library and landing page.
 export default function VideoPanel({ video, onOpen }) {
@@ -28,6 +28,11 @@ export default function VideoPanel({ video, onOpen }) {
               alt={video.title}
               loading="lazy"
             />
+            <span className="sw-thumb-shade" aria-hidden="true" />
+            <span className="sw-thumb-risk" style={{ "--lv": levelColor(video.overall_risk) }}>
+              <i aria-hidden="true" />{String(video.overall_risk || "").toLowerCase()}
+            </span>
+            {video.duration && <span className="sw-thumb-dur">{video.duration}</span>}
             <span className="sw-play-btn"><Play size={28} fill="currentColor" /></span>
           </div>
         )}

@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getVideos, backendUp } from "./api.js";
 import { useSettings } from "./settings.js";
-import TopNav from "./components/TopNav.jsx";
+import Sidebar from "./components/Sidebar.jsx";
+import AppHeader from "./components/AppHeader.jsx";
 import LiveCommandCenter from "./pages/LiveCommandCenter.jsx";
 import IncidentReplay from "./pages/IncidentReplay.jsx";
 import Analytics from "./pages/Analytics.jsx";
@@ -90,12 +91,24 @@ export default function App() {
   const [backend, setBackend] = useState(null);
   const [settings, updateSettings] = useSettings();
   const [focusVideo, setFocusVideo] = useState(null);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("rs-side-collapsed") === "1"; } catch { return false; }
+  });
+  const toggleCollapsed = () => setCollapsed((c) => {
+    try { localStorage.setItem("rs-side-collapsed", c ? "0" : "1"); } catch { /* private mode */ }
+    return !c;
+  });
+  const navGroup = NAV.find((g) => g.items.some((i) => i.id === page)) || NAV[0];
+  const navItem = navGroup.items.find((i) => i.id === page) || navGroup.items[0];
 
   const reloadVideos = useCallback(() => getVideos().then(setVideos), []);
 
   useEffect(() => {
     reloadVideos();
-    backendUp().then((h) => setBackend(h));
+    const ping = () => backendUp().then((h) => setBackend(h || { ok: false }));
+    ping();
+    const t = setInterval(ping, 15000);
+    return () => clearInterval(t);
   }, [reloadVideos]);
 
   useEffect(() => {
@@ -113,9 +126,16 @@ export default function App() {
 
   return (
     <SettingsContext.Provider value={[settings, updateSettings]}>
-      <div className="sw">
-        <TopNav groups={NAV} page={page} onGo={go} open={menu} onToggleMenu={() => setMenu((m) => !m)} />
-
+      <div className="sw rs-shell" data-collapsed={collapsed ? "1" : "0"}>
+        <div className="rs-ambient" aria-hidden="true"><i /><i /><i /></div>
+        <Sidebar
+          groups={NAV} page={page} onGo={go}
+          open={menu} onClose={() => setMenu(false)}
+          collapsed={collapsed} onToggleCollapsed={toggleCollapsed}
+          backend={backend} clipCount={videos.length}
+        />
+        <div className="rs-main">
+        <AppHeader group={navGroup.label} label={navItem.label} page={page} onMenu={() => setMenu(true)} backend={backend} />
         <main className="sw-body">
           <div className="sw-page" key={page}>
             <SafetyErrorBoundary>
@@ -137,6 +157,7 @@ export default function App() {
             </SafetyErrorBoundary>
           </div>
         </main>
+        </div>
       </div>
     </SettingsContext.Provider>
   );
