@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, RadioTower, Gauge, Timer, Car, Users, Cone, BellRing,
-  ShieldAlert, ShieldCheck, Volume2,
+  ShieldAlert, ShieldCheck, Volume2, Layers,
 } from "lucide-react";
-import { getVideoFrames, RAW } from "../api.js";
+import { getVideoFrames, getVideoLanes, RAW } from "../api.js";
+import RoadLayer, { LaneGauge, laneSampleAt } from "../components/RoadLayer.jsx";
 import { VIDEOS } from "../data.js";
 import { useLiveFeed } from "../useLive.js";
 import { playAlertSound } from "../sound.js";
@@ -121,6 +122,8 @@ export default function LiveCommandCenter({ videos }) {
   const [videoReady, setVideoReady] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [usingProcessed, setUsingProcessed] = useState(false);
+  const [lanes, setLanes] = useState(null);
+  const [layers, setLayers] = useState({ road: true, lines: true, ego: true });
   const sourceFps = Number(video?.source_fps) > 0 ? Number(video.source_fps) : 30;
 
   useEffect(() => {
@@ -135,6 +138,8 @@ export default function LiveCommandCenter({ videos }) {
     setVideoError(false);
     setUsingProcessed(false);
     if (!video?.id) return () => { on = false; };
+    setLanes(null);
+    getVideoLanes(video).then((d) => { if (on) setLanes(d && Array.isArray(d.frames) ? d : null); });
     getVideoFrames(video.id).then((d) => {
       const list = (d && Array.isArray(d.frames) ? d.frames : [])
         .filter((f) => Number.isFinite(f.t) && Number.isFinite(f.x));
@@ -208,7 +213,15 @@ export default function LiveCommandCenter({ videos }) {
     return Number.isFinite(m) ? m.toFixed(1) : "—";
   }, [synced.rows]);
 
-  const laneDep = synced.rows.filter((d) => !d.in_lane).length;
+  // The processed clip already has the lane layer burned in, so only draw the
+  // vector layer over the raw camera video.
+  const laneSample = useMemo(
+    () => (lanes && !usingProcessed ? laneSampleAt(lanes, curTime * sourceFps) : null),
+    [lanes, curTime, sourceFps, usingProcessed],
+  );
+  const segLane = laneSample?.cur;
+  const laneDep = segLane ? (segLane.dep ? 1 : 0) : synced.rows.filter((d) => !d.in_lane).length;
+  const anyLayer = layers.road || layers.lines || layers.ego;
 
   const kpi = useMemo(() => {
     const f = feed || {};
@@ -267,9 +280,19 @@ export default function LiveCommandCenter({ videos }) {
             title="Camera feed"
             pad={false}
             right={
-              <button className="sw-linkbtn" onClick={() => setShowOverlay((s) => !s)}>
-                <Activity size={12} /> {showOverlay ? "Hide" : "Show"} live boxes
-              </button>
+              <div className="sw-layer-toggle" role="group" aria-label="Overlay layers">
+                {lanes && !usingProcessed && (
+                  <>
+                    <Layers size={12} style={{ color: "var(--muted)" }} />
+                    {[["road", "Road"], ["lines", "Lane lines"], ["ego", "My lane"]].map(([k, label]) => (
+                      <button key={k} aria-pressed={layers[k]} onClick={() => setLayers((l) => ({ ...l, [k]: !l[k] }))}>{label}</button>
+                    ))}
+                  </>
+                )}
+                <button aria-pressed={showOverlay} onClick={() => setShowOverlay((s) => !s)}>
+                  <Activity size={11} style={{ verticalAlign: -1, marginRight: 4 }} />Boxes
+                </button>
+              </div>
             }
           >
             <div className="sw-stage" style={stageRatio ? { aspectRatio: String(stageRatio) } : undefined}>
@@ -299,6 +322,8 @@ export default function LiveCommandCenter({ videos }) {
               />
               {videoError && <div className="sw-empty"><div>Video unavailable</div><small>Both raw and processed clips could not be loaded. The backend may be offline.</small></div>}
               {!videoError && !usingProcessed && !(video?.raw || RAW[video?.id]) && <div className="sw-empty"><div>Raw video unavailable</div><small>Backend offline or the original clip could not be decoded.</small></div>}
+              {videoReady && laneSample && anyLayer && <RoadLayer sample={laneSample} show={layers} />}
+              {videoReady && laneSample && <LaneGauge sample={laneSample} />}
               {videoReady && showOverlay && (usingProcessed || video?.raw || RAW[video?.id]) && overlayRows.map((d, i) => (
                 <span
                   key={`${d.track_id || d.name}-${d.frame || i}`}
@@ -384,11 +409,12 @@ export default function LiveCommandCenter({ videos }) {
 
           <Panel title="Live feed engine" right={<span className="sw-eyebrow">v2.0</span>}>
             <div className="sw-engine">
-              <div className="row"><span>Detector</span><b>YOLO11n + custom best.pt</b></div>
+              <div className="row"><span>Detector</span><b>{detectorLabel(video?.models)}</b></div>
+              <div className="row"><span>Road model</span><b>{video?.models?.segmentation ? "YOLOPv2 pixel segmentation" : "Classic edge lanes"}</b></div>
               <div className="row"><span>Reasoning</span><b>{feed ? (mode === "live" ? "SWI-Prolog live" : "Rule mirror") : "—"}</b></div>
               <div className="row"><span>Source clip</span><b>{String(video?.title || video?.id || "—").split("—")[0]}</b></div>
               <div className="row"><span>Weather</span><b>{video?.weather}</b></div>
-              <div className="row"><span>Lane watch</span><b style={{ color: laneDep ? "var(--warning)" : "var(--safe)" }}>{laneDep ? "Departure" : "In lane"}</b></div>
+              <div className="row"><span>Lane watch</span><b style={{ color: laneDep ? "var(--warning)" : "var(--safe)" }}>{segLane ? (segLane.dep ? `Drifting ${segLane.dep.toLowerCase()}` : segLane.ok ? "In lane" : "Searching") : laneDep ? "Departure" : "In lane"}</b></div>
               <div className="row"><span>Voice alerts</span><b style={{ color: settings.sound ? "var(--safe)" : "var(--faint)" }}><Volume2 size={12} style={{ verticalAlign: -2, marginRight: 5 }} />{settings.sound ? "Enabled" : "Muted"}</b></div>
             </div>
           </Panel>
@@ -396,6 +422,14 @@ export default function LiveCommandCenter({ videos }) {
       </div>
     </>
   );
+}
+
+function detectorLabel(models) {
+  const name = models?.common;
+  if (!name) return "YOLO11n + custom best.pt";
+  const pretty = String(name).replace(/^yolo/i, "YOLO").replace(/(\d+)([nsmlx])$/i, (_, v, s) => `${v}${s.toLowerCase()}`);
+  const size = models.common_image_size ? ` @${models.common_image_size}` : "";
+  return `${pretty}${size} + road-damage best.pt`;
 }
 
 const SparkMini = ({ values, color }) => (

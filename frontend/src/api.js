@@ -42,6 +42,24 @@ export async function getVideoFrames(videoId) {
   }
 }
 
+// Pixel road/lane geometry from the segmentation model. Tries the API, then
+// the static copy written by generate_frontend_data.py. Returns null when the
+// clip was processed without segmentation — the UI simply hides the layer.
+export async function getVideoLanes(video) {
+  if (!video?.id) return null;
+  try {
+    return await apiFetch(`/videos/${video.id}/lanes`);
+  } catch {
+    if (!video.lanes) return null;
+    try {
+      const res = await fetch(`/videos/${encodeURIComponent(video.lanes)}`);
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 export async function getAlerts() {
   try {
     return await apiFetch("/alerts");

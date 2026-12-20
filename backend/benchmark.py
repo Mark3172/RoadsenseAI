@@ -24,6 +24,10 @@ MODELS = [
      "desc": "Custom road-damage model"},
     {"key": "yolo26n", "name": "YOLO26n", "path": MODEL_DIR / "yolo26n.pt",
      "desc": "Next-gen baseline"},
+    {"key": "yolo26s", "name": "YOLO26s", "path": MODEL_DIR / "yolo26s.pt",
+     "desc": "Default road-user model (balanced preset)"},
+    {"key": "yolo26m", "name": "YOLO26m", "path": MODEL_DIR / "yolo26m.pt",
+     "desc": "Accurate preset (downloaded on first --quality accurate run)"},
 ]
 
 # Per-scenario estimated multipliers over the clean baseline, applied only so

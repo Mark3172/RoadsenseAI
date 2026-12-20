@@ -5,13 +5,14 @@ An AI road-hazard and collision-warning system that analyses dashcam video in re
 ## Pipeline
 
 ```
-dashcam video → YOLO11 object detection + tracking → lane estimation
+dashcam video → YOLO26 object detection + tracking
+             → YOLOPv2 pixel segmentation (drivable road + lane markings) → ego lane
              → distance / time-to-collision (TTC) estimates → risk rules
-             → annotated video + CSV + JSON summary + HTML dashboard
+             → annotated video + CSV + JSON summary + lane geometry + HTML dashboard
 ```
 
-- **Object detection & tracking** — Ultralytics YOLO11 (`yolo11n.pt` common COCO classes + a custom `best.pt` model for road damage such as potholes, cracks and alligatoring). ByteTrack keeps stable identities across frames.
-- **Lane awareness** — Canny + Hough line detection builds a drivable-corridor polygon (with a fallback) so objects beside the vehicle path are treated differently from objects in the lane.
+- **Object detection & tracking** — Ultralytics **YOLO26s** by default (common COCO road users) plus the custom `best.pt` road-damage model (potholes, cracks, alligatoring). Choose a speed/accuracy preset with `--quality fast|balanced|accurate` (YOLO11n@640, YOLO26s@640, YOLO26m@960) or any weights with `--model`.
+- **Pixel-level road & lane segmentation** — [YOLOPv2](https://github.com/CAIC-AD/YOLOPv2) (BDD100K) labels every pixel as drivable road and/or lane marking. The ego lane is fitted to the nearest markings on each side (following curves, skipping the bonnet, ignoring stop lines), so "in my lane" decisions use the real lane rather than a fixed corridor. A lane-position gauge and drift warning are drawn on the video. If the model or `onnxruntime` is missing the pipeline falls back to the original Canny + Hough lanes.
 - **Distance & TTC** — Monocular distance estimation from known object widths and focal length; closing speed and time-to-collision are computed from tracking history.
 - **Risk rules** — A Prolog expert system (`expert_system.pl`) converts observations into `SAFE / CAUTION / WARNING / CRITICAL` levels with plain-language actions. A Python fallback applies identical rules when SWI-Prolog is not installed.
 - **Outputs** — Every run produces an annotated `*_advanced.mp4`, a per-frame `*_detections.csv`, a `*_summary.json`, and a self-contained `*_dashboard.html`. Incident frames for `WARNING`/`CRITICAL` lane threats are saved under `output/incidents/`.
@@ -23,7 +24,8 @@ dashcam video → YOLO11 object detection + tracking → lane estimation
 - Node.js 18+ (for the frontend)
 
 ```bash
-pip install ultralytics opencv-python numpy pyswip pyttsx3
+pip install -r requirements.txt     # includes onnxruntime for the road segmentation model
+# NVIDIA GPU: pip install onnxruntime-gpu   ·   Windows (any GPU): pip install onnxruntime-directml
 ```
 
 ## Getting started
@@ -39,11 +41,25 @@ python main.py                 # interactive video picker
 python main.py --source clip.mp4
 python main.py --no-display    # headless (no preview window)
 python main.py --no-voice      # disable spoken alerts
+
+# Accuracy / speed controls
+python main.py --quality accurate          # YOLO26m @ 960 px (best recall, slower)
+python main.py --quality fast              # YOLO11n @ 640 px (old default, fastest)
+python main.py --model yolo26l.pt --imgsz 1280 --tta   # any Ultralytics weights
+python main.py --no-seg                    # classic Hough lanes instead of segmentation
+python main.py --seg-interval 1            # segment every frame (default 1 on GPU, 2 on CPU)
 ```
+
+Measured on this repo's clips (CPU, 4 cores): YOLO26s keeps ~35 % more road-user boxes at
+confidence ≥ 0.4 than YOLO11n with higher mean confidence; YOLO26m@960 keeps ~75 % more.
+These are detection-count proxies on unlabeled footage, not mAP: label a validation set to
+measure real accuracy. Segmentation costs ~130 ms per frame on CPU and a few ms on a GPU.
 
 Results are written to `output/` and incident snapshots to `output/incidents/`.
 
 ### Frontend (Safeway AI dashboard) — live demo
+
+The **Live Detection** page draws the segmentation over the raw camera video as a vector layer: drivable road, glowing lane markings and your own lane (gradient fill that turns red on drift), with toggles for each layer and a lane-position gauge. The data comes from `output/<clip>_lanes.json` (served at `GET /api/videos/{id}/lanes`).
 
 A React/Vite app (`frontend/`) presents the processed clips as a **live command center** with 8 pages: Live Command Center, Incident Replay, Safety Analytics, AI Explainer, What-If Simulator, Alert Center, Model Performance Lab and System Settings.
 
@@ -81,10 +97,12 @@ python generate_frontend_data.py
 ```
 main.py                     detection pipeline + CLI
 expert_system.pl            Prolog risk rules
-download_yolo.py            downloads the common YOLO11 model
+road_segmentation.py        YOLOPv2 drivable-area + lane-line segmentation, ego-lane fitting, overlays
+download_yolo.py            downloads the YOLO object models into models/
 generate_frontend_data.py   rebuilds frontend data from output/ (static fallback)
-yolo11n.pt                  common COCO model
-best.pt                     custom road-damage model
+models/yolo26s.pt           default COCO road-user model (yolo11n.pt / yolo26n.pt kept)
+models/best.pt              custom road-damage model
+models/yolopv2_seg_fp16.onnx  road segmentation model (see models/README.md)
 backend/                    FastAPI live backend (server, data, Prolog engine, feed, benchmark)
 frontend/                   React/Vite dashboard (Safeway AI, 9 pages)
   src/data.js               editable constants (emergency numbers, levels)
@@ -100,7 +118,10 @@ All tuning knobs live at the top of `main.py`:
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `CONFIDENCE` / `IOU` | `0.30` / `0.50` | Detection thresholds |
+| `QUALITY_PRESETS` | `balanced` | Object model + input size per `--quality` preset |
+| `COMMON_MODEL_CONFIDENCE` / `CUSTOM_MODEL_CONFIDENCE` / `IOU` | `0.50` / `0.30` / `0.50` | Detection thresholds |
+| `SEG_INTERVAL` | `1` GPU / `2` CPU | Run road segmentation every N frames |
+| `LANE_DEPARTURE_RATIO` (road_segmentation.py) | `0.70` | Offset from lane centre (fraction of half-lane) that counts as drifting |
 | `DETECTION_INTERVAL` | `2` | Run detection every N frames (1 = most accurate) |
 | `FOCAL_LENGTH_PX` | `700.0` | Camera calibration for distance estimates |
 | `KNOWN_WIDTHS_M` | per-class | Real-world object widths in metres |

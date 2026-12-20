@@ -835,3 +835,41 @@ a { color: inherit; text-decoration: none; }
   * { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
 }
+/* ── pixel road / lane layer (YOLOPv2 segmentation) ── */
+.sw-stage { --road-area: #19C39A; --road-line: #FFD84D; --road-ego-top: #4FB6FF; --road-ego-bottom: #1E7BFF; }
+.sw-roadlayer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.sw-road-area { fill: var(--road-area); fill-opacity: 0.16; stroke: var(--road-area); stroke-opacity: 0.55;
+  stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.sw-road-line { fill: none; stroke: var(--road-line); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; opacity: 0.95; }
+.sw-road-ego .edge { fill: none; stroke: #8FD3FF; stroke-width: 3; vector-effect: non-scaling-stroke;
+  stroke-linecap: round; stroke-linejoin: round; }
+.sw-road-ego .centre { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; stroke-dasharray: 10 12;
+  vector-effect: non-scaling-stroke; animation: sw-lane-flow 900ms linear infinite; }
+.sw-road-ego[data-departing="1"] .edge { stroke: var(--critical); animation: sw-lane-pulse 700ms ease-in-out infinite alternate; }
+@keyframes sw-lane-flow { to { stroke-dashoffset: -22; } }
+@keyframes sw-lane-pulse { from { opacity: 0.55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sw-road-ego .centre, .sw-road-ego[data-departing="1"] .edge { animation: none; }
+}
+[data-motion="low"] .sw-road-ego .centre, [data-motion="low"] .sw-road-ego[data-departing="1"] .edge { animation: none; }
+
+.sw-lanegauge { position: absolute; top: 12px; right: 12px; z-index: 3; width: 190px; padding: 8px 10px 10px;
+  border-radius: 10px; background: rgba(6, 14, 20, 0.72); border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px); font-family: var(--data); color: #EAF0F8; }
+.sw-lanegauge .head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10.5px;
+  letter-spacing: 0.08em; margin-bottom: 8px; }
+.sw-lanegauge .head span { color: rgba(234, 240, 248, 0.7); }
+.sw-lanegauge[data-tone="ok"] b { color: #35D07F; }
+.sw-lanegauge[data-tone="drift"] b { color: #FF4D67; }
+.sw-lanegauge[data-tone="search"] b { color: #FFB547; }
+.sw-lanegauge .bar { position: relative; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255,77,103,0.7), rgba(53,208,127,0.7) 35%, rgba(53,208,127,0.7) 65%, rgba(255,77,103,0.7)); }
+.sw-lanegauge .tick { position: absolute; top: -4px; width: 1px; height: 12px; background: rgba(255,255,255,0.45); }
+.sw-lanegauge .dot { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%;
+  transform: translate(-50%, -50%); background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,0.35), 0 0 10px rgba(255,255,255,0.6);
+  transition: left 120ms linear; }
+.sw-layer-toggle { display: inline-flex; gap: 4px; align-items: center; }
+.sw-layer-toggle button { font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); }
+.sw-layer-toggle button[aria-pressed="true"] { color: var(--text); border-color: var(--line-strong); background: var(--gold-soft); }

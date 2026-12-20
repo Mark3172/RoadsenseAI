@@ -119,6 +119,15 @@ def video_frames(video_id: str) -> dict:
     return {"video": video, "frames": frames}
 
 
+@app.get("/api/videos/{video_id}/lanes")
+def video_lanes(video_id: str) -> dict:
+    """Pixel-level road + lane geometry (drivable area, lane lines, ego lane)."""
+    data = STORE.lanes(video_id)
+    if data is None:
+        raise HTTPException(404, "no lane segmentation for this video")
+    return data
+
+
 # ──────────────────────────────────────────────────────────────── live state
 @app.get("/api/state")
 def state() -> dict:

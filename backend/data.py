@@ -196,6 +196,7 @@ class DataStore:
         self.videos: list[dict] = []
         self.frames: dict[str, list[dict]] = {}
         self.alerts: list[dict] = []
+        self._lanes: dict[str, dict | None] = {}
         self.load()
 
     def load(self) -> None:
@@ -275,6 +276,9 @@ class DataStore:
                     "events": events,
                     "raw_name": raw_name,
                     "stem": stem,
+                    "models": summary.get("models"),
+                    "lane_analysis": summary.get("lane_analysis"),
+                    "lanes": f"{stem}_lanes.json" if (self.output / f"{stem}_lanes.json").exists() else None,
                 }
                 self.videos.append(video)
                 self.frames[vid] = [self._frame_row(r, w, h) for r in clean]
@@ -305,6 +309,20 @@ class DataStore:
             key=lambda a: (LEVEL_PRIORITY.get(a["level"], 0), a["video_id"]),
             reverse=True,
         )
+
+    def lanes(self, video_id: str) -> dict | None:
+        """Per-frame pixel road/lane geometry for one video, loaded on demand."""
+        if video_id in self._lanes:
+            return self._lanes[video_id]
+        video = next((v for v in self.videos if v["id"] == video_id), None)
+        if video is None or not video.get("lanes"):
+            return None
+        try:
+            data = json.loads((self.output / video["lanes"]).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = None
+        self._lanes[video_id] = data
+        return data
 
     def _video_size(self, stem: str, default_w: int, default_h: int) -> tuple[int, int]:
         try:

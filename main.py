@@ -27,9 +27,29 @@ try:
 except Exception:
     pyttsx3: Any = None
 
+try:
+    import road_segmentation as roadseg
+except Exception:  # optional: onnxruntime / module missing
+    roadseg: Any = None
+
 
 ROOT = Path(__file__).resolve().parent
-COMMON_MODEL_PATH = ROOT / "models" / "yolo11n.pt"
+# Object-detection model for road users (COCO classes). YOLO26s is the
+# default: on sample frames from videos/ it keeps ~35% more road-user boxes at
+# conf >= 0.4 than YOLO11n with higher mean confidence. --quality picks a
+# preset and --model overrides it with any Ultralytics weight file or name.
+QUALITY_PRESETS = {
+    # name: (weights, imgsz)
+    "fast": ("yolo11n.pt", 640),
+    "balanced": ("yolo26s.pt", 640),
+    "accurate": ("yolo26m.pt", 960),
+}
+DEFAULT_QUALITY = "balanced"
+COMMON_MODEL_PATH = ROOT / "models" / QUALITY_PRESETS[DEFAULT_QUALITY][0]
+LEGACY_COMMON_SOURCE = "yolo11n"
+# Source label written to CSV rows for the common model; set from the loaded
+# weights in main(). The legacy label is still recognised everywhere.
+COMMON_SOURCE = LEGACY_COMMON_SOURCE
 CUSTOM_MODEL_PATH = ROOT / "models" / "best.pt"
 PROLOG_FILE = ROOT / "expert_system.pl"
 VIDEO_FOLDER = ROOT / "videos"
@@ -48,6 +68,19 @@ COMMON_MODEL_CONFIDENCE = 0.50
 CUSTOM_MODEL_CONFIDENCE = 0.30
 IOU = 0.50
 IMAGE_SIZE = 640
+# Test-time augmentation for the common model (flip + scales). Slower, slightly
+# higher recall; enabled by --tta.
+COMMON_MODEL_TTA = False
+
+# Pixel-level road segmentation (drivable area + lane lines, see
+# road_segmentation.py). Set in main(); None means classic Hough lanes only.
+SEGMENTER: Any = None
+# Run segmentation every N frames and reuse the masks in between. 1 on GPU;
+# 2 keeps CPU runs tolerable with no visible lag at 25-30 fps.
+SEG_INTERVAL = 1
+# Write normalised lane/road geometry for the web dashboard about this many
+# times per second of video (<stem>_lanes.json).
+LANE_EXPORT_HZ = 10.0
 # Frames wider than this are downscaled before processing (see process_video).
 MAX_PROCESSING_WIDTH = 1920
 # best.pt was evidently trained near 416: on road_video_3 it finds 439 potholes
@@ -84,6 +117,7 @@ BOX_SMOOTH_ALPHA = 0.70
 # distance follows the measurement more closely than a tracked vehicle's.
 ROAD_DAMAGE_DISTANCE_ALPHA = 0.75
 LANE_SMOOTH_ALPHA = 0.20
+SEG_LANE_SMOOTH_ALPHA = 0.45
 # Lane temporal-tracking gates (see LaneTracker).
 LIVE_READER_QUEUE_SIZE = 2          # shallow queue for the live preview path
 MAX_LANE_MISSED_FRAMES = 3          # coast this long through detection gaps
@@ -1141,9 +1175,10 @@ class LaneTracker:
     is unreliable.
     """
 
-    def __init__(self, width: int, height: int) -> None:
+    def __init__(self, width: int, height: int, alpha: float = LANE_SMOOTH_ALPHA) -> None:
         self.width = width
         self.height = height
+        self.alpha = alpha
         self.fallback = default_lane_polygon(width, height)
         self.polygon: np.ndarray | None = None
         self.confidence = 0.0
@@ -1192,6 +1227,11 @@ class LaneTracker:
     def update(self, raw_polygon: np.ndarray, detected: bool,
                frame_no: int) -> tuple[np.ndarray, bool, float]:
         """Returns (polygon_for_reasoning, draw_overlay, confidence)."""
+        if (self.polygon is not None and raw_polygon is not None
+                and len(raw_polygon) != len(self.polygon) and roadseg is not None):
+            # Segmentation lanes carry more vertices than the Hough corridor;
+            # resample so blending and jump checks compare like with like.
+            raw_polygon = roadseg.resample_lane_polygon(raw_polygon, len(self.polygon) // 2)
         accepted = detected and self._plausible(raw_polygon)
         if detected and not accepted:
             self.rejected += 1
@@ -1200,8 +1240,8 @@ class LaneTracker:
             if self.polygon is None:
                 self.polygon = raw_polygon.astype(np.int32)
             else:
-                blended = (LANE_SMOOTH_ALPHA * raw_polygon.astype(np.float32)
-                           + (1.0 - LANE_SMOOTH_ALPHA) * self.polygon.astype(np.float32))
+                blended = (self.alpha * raw_polygon.astype(np.float32)
+                           + (1.0 - self.alpha) * self.polygon.astype(np.float32))
                 self.polygon = np.rint(blended).astype(np.int32)
             self.missed = 0
             self.last_valid_frame = frame_no
@@ -1265,7 +1305,7 @@ def deduplicate(items: list[Detection]) -> list[Detection]:
     # prefer specialized models (best.pt, any extra model) over the common
     # COCO model when their boxes overlap
     def score_key(d: Detection):
-        source_priority = 0 if d.source == "yolo11n" else 1
+        source_priority = 0 if is_common_source(d.source) else 1
         return (source_priority, d.confidence)
 
     kept: list[Detection] = []
@@ -1381,13 +1421,43 @@ def enhance_low_light(frame: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(cv2.merge((l, a, b)), cv2.COLOR_LAB2BGR)
 
 
+def is_common_source(source: str) -> bool:
+    """True for rows produced by the common (COCO road-user) model."""
+    return source in {LEGACY_COMMON_SOURCE, COMMON_SOURCE}
+
+
+def resolve_common_model(spec: str | None, quality: str = DEFAULT_QUALITY) -> tuple[Path | str, int]:
+    """Pick the common-model weights and inference size.
+
+    ``spec`` may be a path, a file in models/, or an Ultralytics model name
+    (e.g. ``yolo26m.pt``), which Ultralytics downloads on first use; the
+    download is then moved into models/ so later runs work offline.
+    """
+    weights, imgsz = QUALITY_PRESETS.get(quality, QUALITY_PRESETS[DEFAULT_QUALITY])
+    name = spec or weights
+    candidate = Path(name)
+    if not candidate.is_absolute():
+        in_models = ROOT / "models" / candidate.name
+        if in_models.exists():
+            return in_models, imgsz
+        if (ROOT / candidate).exists():
+            return ROOT / candidate, imgsz
+    elif candidate.exists():
+        return candidate, imgsz
+    # Fall back to the bundled default when the requested weights are absent
+    # and no download is possible.
+    return name, imgsz
+
+
 def extract(model: YOLO, frame: np.ndarray, source: str, polygon: np.ndarray, stream_id: str, calibrator: PerspectiveDistanceCalibrator | None = None) -> list[Detection]:
     h, w = frame.shape[:2]
     # per-model confidence
-    is_damage_model = source != "yolo11n"
+    is_damage_model = not is_common_source(source)
     conf = COMMON_MODEL_CONFIDENCE if not is_damage_model else CUSTOM_MODEL_CONFIDENCE
     imgsz = ROAD_DAMAGE_IMAGE_SIZE if is_damage_model else IMAGE_SIZE
     infer_kwargs: dict[str, Any] = dict(conf=conf, iou=IOU, imgsz=imgsz, verbose=False)
+    if not is_damage_model and COMMON_MODEL_TTA:
+        infer_kwargs["augment"] = True
     if INFERENCE_DEVICE:
         infer_kwargs["device"] = INFERENCE_DEVICE
     # Raw post-NMS predictions are required here: the ego ROI must be applied
@@ -1406,7 +1476,7 @@ def extract(model: YOLO, frame: np.ndarray, source: str, polygon: np.ndarray, st
             cls_id = int(box.cls[0].item())
             name = str(model.names[cls_id]).strip().lower()
             # filter common model to road-relevant classes
-            if source == "yolo11n" and name not in COMMON_FILTER:
+            if not is_damage_model and name not in COMMON_FILTER:
                 continue
             confidence = float(box.conf[0].item())
             x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
@@ -1523,6 +1593,17 @@ def draw_lane(frame: np.ndarray, polygon: np.ndarray, detected: bool,
         cv2.putText(frame, "LANE DETECTED", tuple(polygon[0]),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.48 * vs, color,
                     max(1, int(2 * vs)), cv2.LINE_AA)
+
+
+def render_lane_layer(frame: np.ndarray, seg: Any, polygon: np.ndarray, detected: bool,
+                      show_fallback: bool = False) -> None:
+    """Pixel segmentation overlay when available, classic corridor otherwise."""
+    if seg is None or roadseg is None:
+        draw_lane(frame, polygon, detected, show_fallback=show_fallback)
+        return
+    vs = vis_scale(frame.shape[1], frame.shape[0])
+    roadseg.draw_segmentation(frame, seg, polygon if detected else None, detected, vs)
+    roadseg.draw_lane_hud(frame, seg, vs)
 
 
 def panel_height(frame_height: int, frame_width: int = 0) -> int:
@@ -1899,6 +1980,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
         # detection that belongs to an older frame.
         detection_frame_no: int = 0
         capture_timestamp: float = 0.0
+        seg: Any = None
 
     # Initialize resources and shared state
     voice = VoiceAlert(voice_enabled)
@@ -1951,6 +2033,16 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     }
     sample_explanations: dict[str, str] = {}
 
+    # Pixel-level road segmentation state (worker thread only).
+    segmenter = SEGMENTER
+    lanes_out = OUTPUT_FOLDER / f"{path.stem}_lanes.json"
+    lane_export_every = max(1, int(round(source_fps / max(0.1, LANE_EXPORT_HZ))))
+    lane_frames: list[dict] = []
+    lane_stats: dict[str, Any] = {
+        "segmentation_frames": 0, "ego_lane_frames": 0, "departure_frames": 0,
+        "departure_events": [], "seg_times": [],
+    }
+
     # reader thread: read frames and enqueue
     def reader():
         try:
@@ -1994,9 +2086,14 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
 
     # inference/processing worker: perform detection, smoothing, decision
     def worker():
+        nonlocal segmenter
         try:
             # cached detections for frames without fresh detection
-            lane_tracker = LaneTracker(w, h)
+            # Segmentation lanes are far steadier than Hough edges, so they can
+            # follow the measurement more closely without visible shake.
+            lane_tracker = LaneTracker(w, h, alpha=SEG_LANE_SMOOTH_ALPHA if segmenter is not None else LANE_SMOOTH_ALPHA)
+            last_seg = None
+            last_departure = ""
             while not stop_event.is_set():
                 item = read_q.get()
                 if item is SENTINEL:
@@ -2017,7 +2114,29 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
 
                 # lane detection runs on worker to avoid blocking main
                 _t = time.perf_counter()
-                raw_polygon, raw_detected = detect_lane_polygon(frame)
+                seg = None
+                if segmenter is not None:
+                    if last_seg is None or SEG_INTERVAL <= 1 or frame_no % SEG_INTERVAL == 1:
+                        _ts = time.perf_counter()
+                        try:
+                            last_seg = segmenter.segment(frame)
+                            lane_stats["segmentation_frames"] += 1
+                        except Exception as exc:
+                            print(f"Road segmentation failed ({exc!r}); using classic lanes")
+                            segmenter = None
+                            last_seg = None
+                        lane_stats["seg_times"].append(time.perf_counter() - _ts)
+                    seg = last_seg
+                if seg is not None:
+                    # Pixel-level ego lane from lane-line/drivable masks. When it
+                    # finds no lane the tracker coasts instead of mixing in a
+                    # differently-shaped Hough corridor.
+                    if seg.ego_polygon is not None:
+                        raw_polygon, raw_detected = seg.ego_polygon, True
+                    else:
+                        raw_polygon, raw_detected = lane_tracker.fallback, False
+                else:
+                    raw_polygon, raw_detected = detect_lane_polygon(frame)
                 # Temporal lane state: validates the candidate, coasts through
                 # short gaps, and reports whether the estimate is good enough to
                 # draw. `polygon` always drives in-lane reasoning; `lane_visible`
@@ -2025,6 +2144,39 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                 polygon, lane_visible, lane_conf = lane_tracker.update(
                     raw_polygon, raw_detected, frame_no)
                 lane_detected = lane_visible
+                if seg is not None:
+                    if lane_visible:
+                        lane_stats["ego_lane_frames"] += 1
+                        # Departure is judged on the tracked (smoothed) lane.
+                        off, width_px = roadseg.lane_offset(polygon, w)
+                        seg.lane_offset = off
+                        seg.lane_width_px = width_px
+                        seg.departure = ("RIGHT" if off > 0 else "LEFT") if abs(off) > roadseg.LANE_DEPARTURE_RATIO else ""
+                    else:
+                        seg.departure = ""
+                    if seg.departure:
+                        lane_stats["departure_frames"] += 1
+                        if seg.departure != last_departure:
+                            lane_stats["departure_events"].append(
+                                {"frame": frame_no, "video_time_s": round(video_time, 2), "side": seg.departure})
+                    last_departure = seg.departure
+                    if frame_no == 1 or frame_no % lane_export_every == 0:
+                        lane_frames.append({
+                            "f": frame_no,
+                            "t": round(video_time, 3),
+                            "ok": bool(lane_visible),
+                            "ego": roadseg.polygon_to_norm(polygon, w, h) if lane_visible else [],
+                            "offset": round(float(seg.lane_offset), 3) if lane_visible else None,
+                            "dep": seg.departure,
+                            "road": roadseg.mask_to_norm_contours(seg.drivable),
+                            "lines": roadseg.lane_line_polylines(seg.lane_lines),
+                        })
+                    # Snapshot so a reused mask keeps this frame's lane status.
+                    seg = roadseg.SegmentationResult(
+                        drivable=seg.drivable, lane_lines=seg.lane_lines,
+                        ego_polygon=seg.ego_polygon, ego_ok=bool(lane_visible),
+                        lane_offset=seg.lane_offset, lane_width_px=seg.lane_width_px,
+                        departure=seg.departure, drivable_ratio=seg.drivable_ratio)
                 if DEBUG_PERFORMANCE:
                     with _pipeline_lock:
                         pipeline_stats["stage_times"]["lane"].append(time.perf_counter() - _t)
@@ -2049,7 +2201,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                                 detect_frame = enhance_low_light(frame)
                                 stats.low_light_frames += 1
                             parts = [
-                                extract(common, detect_frame, "yolo11n", polygon, path.stem, calibrator),
+                                extract(common, detect_frame, COMMON_SOURCE, polygon, path.stem, calibrator),
                                 extract(custom, detect_frame, "best.pt", polygon, path.stem, calibrator),
                             ]
                             for extra_model, extra_source in (extra_models or []):
@@ -2197,6 +2349,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                     panel_explanation=panel_expl,
                     detection_frame_no=frame_no,
                     capture_timestamp=getattr(item, "capture_timestamp", 0.0),
+                    seg=seg,
                 )
 
                 # put processed result (may block for backpressure)
@@ -2291,8 +2444,8 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                             sx = sy = 1.0
                             draw_polygon = p.polygon
 
-                        draw_lane(draw_frame, draw_polygon, p.lane_detected,
-                                  show_fallback=bool(p.detections))
+                        render_lane_layer(draw_frame, p.seg, draw_polygon, p.lane_detected,
+                                          show_fallback=bool(p.detections))
                         placed_labels: list[tuple[int, int, int, int]] = []
                         for d in sorted(p.detections, key=lambda x: (-LEVEL_PRIORITY[x.risk], x.track_key)):
                             draw_d = _scale_detection(d, sx, sy)
@@ -2388,8 +2541,8 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                         sx = sy = 1.0
                         draw_polygon = p.polygon
 
-                    draw_lane(draw_frame, draw_polygon, p.lane_detected,
-                              show_fallback=bool(p.detections))
+                    render_lane_layer(draw_frame, p.seg, draw_polygon, p.lane_detected,
+                                      show_fallback=bool(p.detections))
                     frame_labels: list[tuple[int, int, int, int]] = []
                     for d in sorted(p.detections, key=lambda x: (-LEVEL_PRIORITY[x.risk], x.track_key)):
                         draw_d = _scale_detection(d, sx, sy)
@@ -2574,6 +2727,39 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
         }
     except Exception:
         pass
+
+    summary["models"] = {
+        "common": COMMON_SOURCE,
+        "common_image_size": IMAGE_SIZE,
+        "road_damage": CUSTOM_MODEL_PATH.name,
+        "segmentation": getattr(segmenter, "backend", None) and segmenter.model_path.name,
+        "segmentation_backend": getattr(segmenter, "backend", None),
+    }
+    if lane_stats["segmentation_frames"]:
+        seg_times = lane_stats["seg_times"] or [0.0]
+        summary["lane_analysis"] = {
+            "method": "yolopv2_pixel_segmentation",
+            "segmentation_interval": SEG_INTERVAL,
+            "segmented_frames": lane_stats["segmentation_frames"],
+            "ego_lane_coverage": round(lane_stats["ego_lane_frames"] / max(1, stats.frames), 3),
+            "lane_departure_frames": lane_stats["departure_frames"],
+            "lane_departure_events": lane_stats["departure_events"][:50],
+            "segmentation_avg_ms": round(1000 * sum(seg_times) / len(seg_times), 1),
+            "lanes_file": lanes_out.name,
+        }
+        try:
+            lanes_out.write_text(json.dumps({
+                "video": path.name,
+                "fps": source_fps,
+                "width": w,
+                "height": h,
+                "export_every_frames": lane_export_every,
+                "frames": lane_frames,
+            }, separators=(",", ":")), encoding="utf-8")
+        except Exception as exc:
+            print(f"Could not write lane geometry: {exc!r}")
+    else:
+        summary["lane_analysis"] = {"method": "canny_hough"}
 
     json_out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
@@ -2823,7 +3009,9 @@ def aggregate_batch_summary(video_paths: list[Path]) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="YOLO11 + Prolog road hazard and collision warning system")
+    global INFERENCE_DEVICE, DEBUG_PERFORMANCE, COMMON_SOURCE, IMAGE_SIZE, COMMON_MODEL_TTA
+    global COMMON_MODEL_CONFIDENCE, SEGMENTER, SEG_INTERVAL
+    parser = argparse.ArgumentParser(description="YOLO26 + YOLOPv2 + Prolog road hazard, lane and collision warning system")
     parser.add_argument("--source", help="Process one specific video file directly")
     parser.add_argument("--all", action="store_true", help="Batch-process every video in the videos/ folder, non-interactively")
     parser.add_argument("--no-display", action="store_true")
@@ -2838,12 +3026,43 @@ def main() -> None:
     parser.add_argument("--drop-frames", action="store_true", help="Drop frames when processing cannot keep up (live mode)")
     parser.add_argument("--device", help="Inference device: cpu, mps, cuda (default: auto-detect fastest available)")
     parser.add_argument("--debug-performance", action="store_true", help="Print a per-stage timing breakdown after each video")
+    parser.add_argument("--quality", choices=sorted(QUALITY_PRESETS), default=DEFAULT_QUALITY,
+                        help="Object-model preset: fast (YOLO11n@640), balanced (YOLO26s@640, default), "
+                             "accurate (YOLO26m@960, downloads ~44 MB on first use)")
+    parser.add_argument("--model", help="Override the object model: path or Ultralytics name, e.g. yolo26l.pt")
+    parser.add_argument("--imgsz", type=int, help="Override the object model's inference size (multiple of 32)")
+    parser.add_argument("--conf", type=float, help=f"Object-model confidence threshold (default {COMMON_MODEL_CONFIDENCE})")
+    parser.add_argument("--tta", action="store_true", help="Test-time augmentation for the object model (slower, higher recall)")
+    parser.add_argument("--seg-model", help="Road segmentation model (.onnx or TorchScript .pt). Default: models/yolopv2_seg_fp16.onnx")
+    parser.add_argument("--no-seg", action="store_true", help="Disable pixel road/lane segmentation and use classic Hough lanes")
+    parser.add_argument("--seg-interval", type=int, help="Segment every N frames (default: 1 on GPU, 2 on CPU)")
     args = parser.parse_args()
 
-    global INFERENCE_DEVICE, DEBUG_PERFORMANCE
     INFERENCE_DEVICE = select_device(args.device)
     DEBUG_PERFORMANCE = args.debug_performance
     print(f"Inference device: {INFERENCE_DEVICE}")
+
+    common_weights, IMAGE_SIZE = resolve_common_model(args.model, args.quality)
+    if args.imgsz:
+        IMAGE_SIZE = max(32, int(round(args.imgsz / 32)) * 32)
+    if args.conf is not None:
+        COMMON_MODEL_CONFIDENCE = args.conf
+    COMMON_MODEL_TTA = bool(args.tta)
+
+    if not args.no_seg:
+        seg_path = roadseg.find_segmentation_model(args.seg_model) if roadseg is not None else None
+        if seg_path is None:
+            print("Road segmentation model not found; using classic Hough lane detection. "
+                  "(Expected models/yolopv2_seg_fp16.onnx, see models/README.md)")
+        else:
+            try:
+                SEGMENTER = roadseg.RoadSegmenter(seg_path, device=INFERENCE_DEVICE)
+                print(f"Road segmentation: {seg_path.name} via {SEGMENTER.backend}")
+            except Exception as exc:
+                print(f"Road segmentation unavailable ({exc!r}); using classic Hough lanes")
+                SEGMENTER = None
+    on_gpu = bool(INFERENCE_DEVICE) and not str(INFERENCE_DEVICE).startswith("cpu")
+    SEG_INTERVAL = max(1, args.seg_interval) if args.seg_interval else (1 if on_gpu else 2)
 
     # parse calibration points if provided
     calib_cfg: dict = {}
@@ -2870,11 +3089,30 @@ def main() -> None:
     calib_cfg["min_distance"] = args.min_distance
     calib_cfg["max_distance"] = args.max_distance
 
-    for required, label in [(COMMON_MODEL_PATH, "yolo11n.pt"), (CUSTOM_MODEL_PATH, "best.pt")]:
-        if not required.exists():
-            raise FileNotFoundError(f"{label} not found: {required}")
+    if not CUSTOM_MODEL_PATH.exists():
+        raise FileNotFoundError(f"best.pt not found: {CUSTOM_MODEL_PATH}")
 
-    common = YOLO(str(COMMON_MODEL_PATH))
+    try:
+        common = YOLO(str(common_weights))
+    except Exception as exc:
+        fallback = ROOT / "models" / "yolo11n.pt"
+        if not fallback.exists():
+            raise
+        print(f"Could not load {common_weights} ({exc!r}); falling back to {fallback.name}")
+        common_weights, IMAGE_SIZE = fallback, 640
+        common = YOLO(str(fallback))
+    # Keep downloaded weights in models/ so later runs work offline.
+    downloaded = Path(str(getattr(common, "ckpt_path", "") or ""))
+    if downloaded.is_file() and downloaded.parent != ROOT / "models":
+        try:
+            target = ROOT / "models" / downloaded.name
+            if not target.exists():
+                downloaded.replace(target)
+        except Exception:
+            pass
+    COMMON_SOURCE = Path(str(common_weights)).stem
+    print(f"Object model: {COMMON_SOURCE} @ {IMAGE_SIZE}px (conf {COMMON_MODEL_CONFIDENCE}"
+          f"{', TTA' if COMMON_MODEL_TTA else ''})")
     custom = YOLO(str(CUSTOM_MODEL_PATH))
     print("Common model classes:", common.names)
     print("Custom model classes:", custom.names)

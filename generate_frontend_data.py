@@ -319,6 +319,11 @@ def main() -> None:
         thumb_name = f"{stem}_thumb.jpg"
         to_browser_playable(src_video, PUBLIC_VIDEOS / dest_name)
         make_thumb(src_video, PUBLIC_VIDEOS / thumb_name, events, duration)
+        # Pixel road/lane geometry (written by main.py when segmentation ran).
+        lanes_src = OUTPUT / f"{stem}_lanes.json"
+        lanes_name = f"{stem}_lanes.json" if lanes_src.exists() else None
+        if lanes_name:
+            (PUBLIC_VIDEOS / lanes_name).write_bytes(lanes_src.read_bytes())
 
         videos.append({
             "id": f"video_{len(videos) + 1}",
@@ -339,6 +344,9 @@ def main() -> None:
             "object_counts": object_counts,
             "overall_risk": overall_risk(risk_counts),
             "events": events,
+            "lanes": lanes_name,
+            "models": summary.get("models"),
+            "lane_analysis": summary.get("lane_analysis"),
         })
         print(f"Built {stem}: {len(events)} events, {sum(object_counts.values())} rows, {w}x{h}")
 
