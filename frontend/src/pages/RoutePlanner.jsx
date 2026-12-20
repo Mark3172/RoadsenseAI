@@ -21,7 +21,9 @@ export const FIXED_EXAMPLE = {
 };
 const loadState = () => {
   try {
-    return { ...FIXED_EXAMPLE, ...JSON.parse(sessionStorage.getItem(STORE_KEY) || "{}") };
+    const saved = { ...FIXED_EXAMPLE, ...JSON.parse(sessionStorage.getItem(STORE_KEY) || "{}") };
+    // the crash-risk planner tab was removed from the page; send old sessions to the Yangon map
+    return saved.tab === "plan" ? { ...saved, tab: "live", site: null } : saved;
   } catch {
     return FIXED_EXAMPLE;
   }
@@ -297,7 +299,7 @@ export default function RoutePlanner() {
       </div>
 
       <div className="sw-seg rp-tabs" role="tablist" aria-label="Route planner sections">
-        {[["live", "Yangon traffic (estimated)"], ["plan", "Route planner (crash risk)"], ["evidence", "Model evidence"], ["sources", "Data sources"]].map(([id, label]) => (
+        {[["live", "Yangon traffic (estimated)"], ["evidence", "Model evidence"], ["sources", "Data sources"]].map(([id, label]) => (
           <button key={id} role="tab" aria-selected={st.tab === id} data-on={st.tab === id ? "1" : "0"} onClick={() => set({ tab: id })}>{label}</button>
         ))}
       </div>

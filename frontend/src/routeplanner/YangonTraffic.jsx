@@ -239,7 +239,7 @@ export default function YangonTraffic() {
               <span className="rp-sub">{Math.round((r.share.busy + r.share.heavy) * 100)}% busy or heavy · {Math.round(r.share.slow * 100)}% slow</span>
             </button>
           ))}
-          <p className="rp-sub">Roads: {data.dataset.roads}. Main roads only. Crash-risk flags for Yangon: not available until records are confirmed; see the Route planner tab for how they work.</p>
+          <p className="rp-sub">Roads: {data.dataset.roads}. Main roads only. Crash-risk flags for Yangon: not available until records are confirmed.</p>
         </div>
       </div>
     </div>
