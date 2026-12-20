@@ -3,7 +3,7 @@
 
 export const VIDEOS = [
   {
-    "id": "video_1",
+    "id": "road_video_10_mp4_copy_990d77",
     "title": "Road Video 10.Mp4 - Copy",
     "file": "Road Video 10.Mp4 - Copy_processed.mp4",
     "raw": "Road Video 10.Mp4 - Copy.mp4",
@@ -299,7 +299,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_2",
+    "id": "road_video_11_mp4_copy_f37be0",
     "title": "Road Video 11.Mp4 - Copy",
     "file": "Road Video 11.Mp4 - Copy_processed.mp4",
     "raw": "Road Video 11.Mp4 - Copy.mp4",
@@ -468,7 +468,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_3",
+    "id": "road_video_12_mp4_52895c",
     "title": "Road Video 12.Mp4",
     "file": "Road Video 12.Mp4_processed.mp4",
     "raw": "Road Video 12.Mp4.mp4",
@@ -741,7 +741,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_4",
+    "id": "road_video_14_mp4_cbfa73",
     "title": "Road Video 14.Mp4",
     "file": "Road Video 14.Mp4_processed.mp4",
     "raw": "Road Video 14.Mp4.mp4",
@@ -1033,7 +1033,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_5",
+    "id": "road_video_4_mp4_copy_9ff095",
     "title": "Road Video 4.Mp4 - Copy",
     "file": "Road Video 4.Mp4 - Copy_processed.mp4",
     "raw": "Road Video 4.Mp4 - Copy.mp4",
@@ -1327,7 +1327,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_6",
+    "id": "road_video_5_mp4_copy_1_088dec",
     "title": "Road Video 5.Mp4 - Copy(1)",
     "file": "Road Video 5.Mp4 - Copy(1)_processed.mp4",
     "raw": "Road Video 5.Mp4 - Copy(1).mp4",
@@ -1601,7 +1601,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_7",
+    "id": "road_video_9_mp4_copy_8b372b",
     "title": "Road Video 9.Mp4 - Copy",
     "file": "Road Video 9.Mp4 - Copy_processed.mp4",
     "raw": "Road Video 9.Mp4 - Copy.mp4",
@@ -1691,7 +1691,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_8",
+    "id": "road_video_1_mp4_cc1792",
     "title": "Urban Traffic and Pedestrian Hazard Detection",
     "file": "road_video_1.mp4_processed.mp4",
     "raw": "road_video_1.mp4.MP4",
@@ -1822,7 +1822,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_9",
+    "id": "road_video_10_mp4_copy_cce766",
     "title": "Road Video 10.Mp4 - Copy",
     "file": "road_video_10.mp4 - Copy_processed.mp4",
     "raw": "road_video_10.mp4 - Copy.mp4",
@@ -2097,7 +2097,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_10",
+    "id": "road_video_11_mp4_copy_dcdc97",
     "title": "Road Video 11.Mp4 - Copy",
     "file": "road_video_11.mp4 - Copy_processed.mp4",
     "raw": "road_video_11.mp4 - Copy.mp4",
@@ -2369,7 +2369,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_11",
+    "id": "road_video_2_mp4_0d9d03",
     "title": "Multi-Vehicle Collision Risk and Safety Analysis",
     "file": "road_video_2.mp4_processed.mp4",
     "raw": "road_video_2.mp4.MP4",
@@ -2642,7 +2642,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_12",
+    "id": "road_video_3_mp4_e0e86b",
     "title": "Pothole and Road-Surface Hazard Detection",
     "file": "road_video_3.mp4_processed.mp4",
     "raw": "road_video_3.mp4.mp4",
@@ -2889,7 +2889,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_13",
+    "id": "video_2026_08_31_21_58_23_fafc45",
     "title": "Video 2026-08-31 21-58-23",
     "file": "video_2026-08-31_21-58-23_processed.mp4",
     "raw": "video_2026-08-31_21-58-23.mp4",
@@ -3181,7 +3181,7 @@ export const VIDEOS = [
     ]
   },
   {
-    "id": "video_14",
+    "id": "video_2026_08_31_21_58_34_87198e",
     "title": "Video 2026-08-31 21-58-34",
     "file": "video_2026-08-31_21-58-34_processed.mp4",
     "raw": "video_2026-08-31_21-58-34.mp4",

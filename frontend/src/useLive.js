@@ -30,7 +30,8 @@ function simTick(video, idx, prev) {
     persons: detections.filter((d) => d.name === "person").length,
     total: detections.length,
   };
-  const fps = +(4.3 + Math.random() * 0.9).toFixed(2);
+  // Measured processing speed of the recorded run; unknown stays null.
+  const fps = video.average_processing_fps || null;
   const state = ev && ev.level ? { level: ev.level, action: ev.action } : { level: "SAFE", action: "ROAD CLEAR — CONTINUE CAREFULLY" };
 
   const cum = prev.cumulative || { frames: 0, detections: 0, alerts: 0 };
@@ -64,7 +65,7 @@ function simTick(video, idx, prev) {
     video_time: (idx % frames) / 30,
     duration: frames / 30,
     fps,
-    latency_ms: +(1000 / fps + Math.random() * 10).toFixed(1),
+    latency_ms: fps ? +(1000 / fps).toFixed(1) : null,
     state,
     counts,
     detections,

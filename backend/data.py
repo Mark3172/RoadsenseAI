@@ -4,8 +4,10 @@ into in-memory structures served by the API."""
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import SupportsFloat
@@ -13,6 +15,17 @@ from typing import SupportsFloat
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
 PUBLIC_VIDEOS = ROOT / "frontend" / "public" / "videos"
+
+
+def clip_id(stem: str) -> str:
+    """Stable clip ID from the output file stem.
+
+    IDs used to be ``video_<n>`` by sort position, so importing a file that
+    sorts earlier renumbered every clip and a paused replay could jump to a
+    different video. The ID now depends only on the clip's own name.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "_", str(stem).lower()).strip("_") or "clip"
+    return f"{slug[:40]}_{hashlib.sha1(str(stem).encode('utf-8')).hexdigest()[:6]}"
 
 LEVELS = ["SAFE", "CAUTION", "WARNING", "CRITICAL"]
 LEVEL_PRIORITY = {"SAFE": 0, "CAUTION": 1, "WARNING": 2, "CRITICAL": 3}
@@ -153,6 +166,10 @@ def make_event(row: dict, t: float, duration: float, w: int, h: int) -> dict:
             }
         ],
         "track_id": _track_id(row.get("track_key")),
+        "track_key": row.get("track_key") or None,
+        "rule_id": row.get("rule_id") or None,
+        "rule_priority": int(_f(row.get("rule_priority"))) if row.get("rule_priority") not in (None, "") else None,
+        "engine": row.get("decision_source") or None,
     }
 
 
@@ -272,7 +289,7 @@ class DataStore:
                 clean_ttc = [_f(r.get("ttc_s"), math.inf) for r in clean]
                 minimum_ttc = min((v for v in clean_ttc if math.isfinite(v)), default=None)
                 has_alerting_row = any(LEVEL_PRIORITY.get(r.get("risk", "SAFE"), 0) >= 2 for r in clean)
-                vid = f"video_{len(self.videos) + 1}"
+                vid = clip_id(stem)
                 video = {
                     "id": vid,
                     "title": meta.get("title", stem.replace("_", " ").title()),
@@ -290,7 +307,12 @@ class DataStore:
                     "total_detections": sum(object_counts.values()),
                     "incidents": int(_f(summary.get("incidents"))) if has_alerting_row else 0,
                     "minimum_ttc_s": None if minimum_ttc is None else round(minimum_ttc, 3),
-                    "average_processing_fps": round(_f(summary.get("average_processing_fps")), 2),
+                    # Measured by main.py; None when the run did not record it.
+                    "average_processing_fps": (round(_f(summary.get("average_processing_fps")), 2)
+                                               if summary.get("average_processing_fps") else None),
+                    "processing_seconds": _maybe_float(summary.get("processing_seconds")),
+                    "critical_encounters": len({r.get("track_key") or f"row{i}" for i, r in enumerate(clean)
+                                                if r.get("risk") == "CRITICAL"}),
                     "processing_seconds": round(_f(summary.get("processing_seconds")), 1),
                     "risk_counts": risk_counts,
                     "object_counts": object_counts,
@@ -409,6 +431,15 @@ class DataStore:
             "risk": r.get("risk", "SAFE"),
             "action": r.get("action", "").replace("_", " "),
             "track_id": str(r.get("track_id") or "") or _track_id(r.get("track_key")),
+            # Evidence fields for investigating one alert (recorded, never recomputed).
+            "track_key": r.get("track_key") or None,
+            "lane_overlap": _maybe_float(r.get("lane_overlap")),
+            "distance_method": r.get("distance_method") or None,
+            "closing_speed_mps": _maybe_float(r.get("closing_speed_mps")),
+            "rule_id": r.get("rule_id") or None,
+            "rule_priority": int(_f(r.get("rule_priority"))) if r.get("rule_priority") not in (None, "") else None,
+            "decision_source": r.get("decision_source") or None,
+            "explanation": r.get("explanation") or None,
         }
 
     def counts(self) -> dict:
@@ -424,11 +455,21 @@ class DataStore:
             "frames": sum(v["frames"] for v in self.videos),
             "detections": sum(v["total_detections"] for v in self.videos),
             "incidents": sum(v["incidents"] for v in self.videos),
+            # Per-frame CRITICAL rows repeat the same object many times; an
+            # encounter is one tracked object that reached CRITICAL at least once.
+            "critical_rows": sum(v["risk_counts"].get("CRITICAL", 0) for v in self.videos),
+            "critical_encounters": sum(v.get("critical_encounters", 0) for v in self.videos),
             "min_ttc": min((v["minimum_ttc_s"] for v in self.videos if v["minimum_ttc_s"]), default=None),
-            "avg_fps": round(sum(v["average_processing_fps"] for v in self.videos) / max(1, len(self.videos)), 2),
+            "avg_fps": _mean([v["average_processing_fps"] for v in self.videos if v.get("average_processing_fps")]),
             "risk_counts": total,
             "object_counts": objects,
         }
+
+
+def _mean(values: list) -> float | None:
+    """Average of measured values, or None when nothing was measured."""
+    vals = [float(v) for v in values if v]
+    return round(sum(vals) / len(vals), 2) if vals else None
 
 
 STORE = DataStore()

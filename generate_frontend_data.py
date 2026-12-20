@@ -18,6 +18,8 @@ from pathlib import Path
 
 import cv2
 
+from backend.data import clip_id
+
 try:
     import imageio_ffmpeg
 except ImportError:
@@ -334,7 +336,7 @@ def main() -> None:
             (PUBLIC_VIDEOS / lanes_name).write_bytes(lanes_src.read_bytes())
 
         videos.append({
-            "id": f"video_{len(videos) + 1}",
+            "id": clip_id(stem),
             "title": meta.get("title", stem.replace("_", " ").title()),
             "file": dest_name,
             "raw": str(raw_name),

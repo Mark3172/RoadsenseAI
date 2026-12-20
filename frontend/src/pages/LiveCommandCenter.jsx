@@ -119,7 +119,6 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
   const { feed, mode } = useLiveFeed({ videoId: video?.id, video, enabled: !!video });
   const [showOverlay, setShowOverlay] = useState(true);
   const [settings] = useSettingsCtx();
-  const lastAlert = useRef(null);
   const videoRef = useRef(null);
   const [frames, setFrames] = useState([]);
   const [curTime, setCurTime] = useState(0);
@@ -203,15 +202,28 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
     return { rows, counts, state, frame: best.frame, time: best.t };
   }, [frames, curTime, sourceFps]);
 
+  // Chime exactly when the VIDEO reaches a red moment: the first frame a
+  // tracked object turns CRITICAL in the footage on screen. (It used to follow
+  // the backend's replay feed, which runs at its own pace, so the chime did not
+  // line up with the red frame.) One chime per object per 2 s of video; paused
+  // or seeking video stays quiet; rewinding or looping re-arms it.
+  const chime = useRef({ prev: new Set(), lastT: -1, byTrack: new Map() });
   useEffect(() => {
-    const a = feed?.alert;
-    if (a && a.id !== lastAlert.current) {
-      lastAlert.current = a.id;
-      if (settings.sound && a.level === "CRITICAL") {
-        playAlertSound(a.level);
-      }
-    }
-  }, [feed?.alert, settings.sound]);
+    const c = chime.current;
+    const t = Number(synced.time) || 0;
+    if (t < c.lastT - 0.2) { c.prev = new Set(); c.byTrack.clear(); }
+    c.lastT = t;
+    const crit = new Set(synced.rows.filter((r) => r.risk === "CRITICAL").map((r) => r.track_key || r.track_id || r.object));
+    let fire = false;
+    crit.forEach((k) => {
+      if (c.prev.has(k)) return;
+      const last = c.byTrack.get(k);
+      if (last == null || t - last >= 2) { c.byTrack.set(k, t); fire = true; }
+    });
+    c.prev = crit;
+    const el = videoRef.current;
+    if (fire && settings.sound && el && !el.paused && !el.seeking) playAlertSound("CRITICAL");
+  }, [synced.frame, synced.time, synced.rows, settings.sound]);
 
   const minTtc = useMemo(() => {
     let m = Infinity;
@@ -238,8 +250,9 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
     const f = feed || {};
     const c = synced.counts;
     return [
-       { label: "FPS", value: Number.isFinite(+f.fps) ? (+f.fps).toFixed(1) : "—", unit: "fps", Icon: Gauge },
-       { label: "Latency", value: Number.isFinite(+f.latency_ms) ? (+f.latency_ms).toFixed(0) : "—", unit: "ms", Icon: Timer },
+       // Measured during analysis (main.py summary), not live playback.
+       { label: "Analysis speed", value: f.fps ? (+f.fps).toFixed(1) : "n/a", unit: f.fps ? "fps" : "", Icon: Gauge },
+       { label: "Per frame", value: f.latency_ms ? (+f.latency_ms).toFixed(0) : "n/a", unit: f.latency_ms ? "ms" : "", Icon: Timer },
       { label: "Potholes", value: c.potholes ?? 0, Icon: Cone, accent: "var(--critical)" },
       { label: "Vehicles", value: c.vehicles ?? 0, Icon: Car, accent: "var(--gold)" },
       { label: "Pedestrians", value: c.persons ?? 0, Icon: Users, accent: "var(--caution)" },
@@ -373,7 +386,7 @@ export default function LiveCommandCenter({ videos, initialVideoId, onNavigate }
                 <div className="who" style={{ color: "var(--muted)" }}>
                   {String(video?.title || video?.id || "").split("—")[0]} · {synced.frame != null ? `f${synced.frame}` : "…"} {mmss(synced.time)}
                 </div>
-                <div className="time" data-level={synced.state.level}>{feed ? `${Number.isFinite(+feed.fps) ? (+feed.fps).toFixed(1) : "—"} fps · ${Number.isFinite(+feed.latency_ms) ? (+feed.latency_ms).toFixed(0) : "—"} ms` : "—"}</div>
+                <div className="time" data-level={synced.state.level}>{feed?.fps ? `analysed at ${(+feed.fps).toFixed(1)} fps` : "analysis speed unavailable"}</div>
               </div>}
             </div>
           </Panel>

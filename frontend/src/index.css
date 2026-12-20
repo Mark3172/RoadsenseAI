@@ -1125,3 +1125,33 @@ a { color: inherit; text-decoration: none; }
   .rs-statstrip > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .sw-ba .ba-head, .sw-ba .ba-row { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px; }
 }
+
+/* investigation panel */
+.sw-inv { display: grid; gap: 14px; }
+.sw-inv-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sw-inv-box { border: 1px solid var(--line, rgba(148,163,184,.25)); border-radius: 12px; padding: 12px 14px; background: rgba(15,23,42,.35); display: grid; gap: 6px; }
+.sw-inv-box[data-kind="original"] { border-color: rgba(239,68,68,.55); }
+.sw-inv-box[data-kind="assessment"] { border-color: rgba(245,158,11,.55); }
+.sw-inv-box[data-kind="stable"] { border-color: rgba(34,197,94,.5); }
+.sw-inv-box[data-kind="insufficient"] { border-color: rgba(148,163,184,.5); }
+.sw-inv-box .row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.sw-inv-box .big { font-size: 18px; font-weight: 700; }
+.sw-inv-box .meth { font-size: 12px; opacity: .75; }
+.sw-inv-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.sw-inv-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sw-inv-frames.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sw-inv-frame { display: grid; gap: 6px; font-size: 12px; }
+.sw-inv-frame canvas { width: 100%; height: auto; border-radius: 10px; background: #0b1220; display: block; }
+.sw-inv-sim { display: grid; gap: 10px; border-top: 1px dashed rgba(148,163,184,.3); padding-top: 12px; }
+.sw-inv-sim input[type="range"] { width: 100%; }
+.sw-inv-simres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sw-inv-simres .sum { font-size: 13px; }
+@media (max-width: 760px) {
+  .sw-inv-cols, .sw-inv-simres, .sw-inv-frames, .sw-inv-frames.three { grid-template-columns: 1fr; }
+}
+.sw-inv button { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px var(--data, inherit);
+  padding: 7px 12px; border-radius: 9px; border: 1px solid rgba(148,163,184,.35); background: rgba(15,23,42,.5);
+  color: inherit; cursor: pointer; justify-self: start; }
+.sw-inv button:hover { border-color: var(--violet, #38bdf8); }
+.sw-inv button.primary { background: var(--violet, #38bdf8); border-color: transparent; color: #04121f; }
+.sw-inv-simres > div { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; background: rgba(15,23,42,.45); }

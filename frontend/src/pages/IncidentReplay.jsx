@@ -6,6 +6,7 @@ import {
 import { getVideoFrames, getVideoLanes } from "../api.js";
 import RoadLayer, { LaneGauge, laneSampleAt } from "../components/RoadLayer.jsx";
 import ObjectOverlay from "../components/ObjectOverlay.jsx";
+import InvestigatePanel from "../components/InvestigatePanel.jsx";
 import { VIDEOS } from "../data.js";
 import { Panel, Tag, levelColor, fmtTtc } from "../ui.jsx";
 import { useSettingsCtx } from "../App.jsx";
@@ -99,6 +100,7 @@ export default function IncidentReplay({ videos, initialVideoId }) {
   const [stageRatio, setStageRatio] = useState(null);
   const [frames, setFrames] = useState([]);
   const [report, setReport] = useState(null);
+  const [investigate, setInvestigate] = useState(false);
   const [settings] = useSettingsCtx();
   const videoRef = useRef(null);
   const fps = Number(video?.source_fps) > 0 ? Number(video.source_fps) : 30;
@@ -116,6 +118,7 @@ export default function IncidentReplay({ videos, initialVideoId }) {
     setDuration(0);
     setCurrentTime(0);
     setReport(null);
+    setInvestigate(false);
     setVideoError(false);
     setUsingProcessed(!video?.raw);
     setSrc(video?.raw ? `/raw/${video.raw}` : video?.file ? `/videos/${video.file}` : "");
@@ -322,6 +325,18 @@ export default function IncidentReplay({ videos, initialVideoId }) {
             </div>
           </Panel>
 
+          {investigate && ev && (
+            <Panel title="Investigate this alert" right={<button className="sw-linkbtn" onClick={() => setInvestigate(false)}>Close</button>}>
+              <InvestigatePanel
+                video={video}
+                event={ev}
+                lanes={lanes}
+                src={src}
+                onSeek={(t) => { const el = videoRef.current; if (el) { el.pause(); el.currentTime = t; } }}
+              />
+            </Panel>
+          )}
+
           <Panel title="Frame-by-frame inspector" right={<span className="sw-eyebrow">{nearFrames.length} frames near cursor</span>}>
             {nearFrames.length === 0 && <div className="sw-eyebrow" style={{ padding: "6px 0" }}>Pause and scrub the timeline to inspect frames.</div>}
             <div className="sw-framegrid">
@@ -362,10 +377,15 @@ export default function IncidentReplay({ videos, initialVideoId }) {
             <div className="sw-reportnote">
               <Activity size={14} style={{ color: "var(--gold)" }} />
               <span>
-                This decision came from the Prolog expert system. Open the{" "}
-                <b>AI Explainer</b> to see exactly which rule fired and why.
+                {ev?.engine === "prolog" ? "Decided by SWI-Prolog" : ev?.engine === "python_fallback" ? "Decided by the Python fallback rules" : "Engine not recorded for this run"}
+                {ev?.rule_id ? <> · rule <b>{ev.rule_id}</b>{ev.rule_priority != null ? ` (priority ${ev.rule_priority})` : ""}</> : null}
               </span>
             </div>
+            {Number.isFinite(+ev?.frame) && (
+              <button className="sw-reportbtn primary" onClick={() => { seekTo(active); setInvestigate(true); }}>
+                <Crosshair size={15} /> Compare frames and investigate
+              </button>
+            )}
             <button className="sw-reportbtn" onClick={generate} disabled={!ev}><FileText size={15} /> Generate incident report</button>
             {report && (
               <div className="sw-report">

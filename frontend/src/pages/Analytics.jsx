@@ -4,7 +4,6 @@ import { getAnalytics } from "../api.js";
 import { Panel, Kpi, ScoreGauge, levelColor, levelHue } from "../ui.jsx";
 import { prettyModel } from "../lib/pipeline.js";
 
-const BA_LABELS = { incident_rate: "Incident rate", response_time_s: "Reaction time", collision_risk: "Collision risk" };
 
 
 function StackedRows({ labels, series }) {
@@ -79,12 +78,10 @@ export default function Analytics({ videos }) {
     { label: "Clips analysed", value: t.clips ?? videoCount, Icon: Film },
     { label: "Frames", value: (t.frames || 0).toLocaleString(), Icon: Film },
     { label: "Detections", value: (t.detections || 0).toLocaleString(), Icon: ScanLine },
-    { label: "Incidents saved", value: t.incidents || 0, accent: "var(--critical)", Icon: ShieldAlert },
+    { label: "Critical encounters", value: t.critical_encounters ?? "—", accent: "var(--critical)", Icon: ShieldAlert },
     { label: "Lowest TTC", value: Number.isFinite(+t.min_ttc) ? (+t.min_ttc).toFixed(2) : "—", unit: "s", accent: "var(--warning)", Icon: Timer },
-    { label: "Avg processing", value: t.avg_fps ?? "—", unit: "fps", Icon: Gauge },
+    { label: "Avg processing", value: t.avg_fps ?? "unavailable", unit: t.avg_fps ? "fps" : "", Icon: Gauge },
   ];
-  const ba = data.before_after || { before: {}, after: {}, reduction_pct: {} };
-  const baRows = Object.entries(ba.before || {}).filter(([k, v]) => Number.isFinite(+v) && +v > 0 && Number.isFinite(+(ba.after || {})[k]));
   const clips = Array.isArray(videos) ? videos : [];
   const riskTotal = Object.values(riskCounts).reduce((s, n) => s + (+n || 0), 0) || 1;
 
@@ -92,8 +89,8 @@ export default function Analytics({ videos }) {
     <>
       <h1 className="sw-h1">Safety Analytics</h1>
       <p className="sw-sub">
-        Historical performance across every processed clip: risk distribution, trends, the most
-        dangerous stretches, and the modelled impact of running the detection system.
+        Measured results across every processed clip: risk mix, hazards per clip and the clips
+        with the most critical moments. Processing speed is the speed measured during analysis.
       </p>
 
       <div className="sw-kpis">
@@ -135,7 +132,7 @@ export default function Analytics({ videos }) {
                       <b style={{ color: levelColor(level) }}>{Number(l.danger || 0).toFixed(0)}</b>
                     </div>
                     <span className="track"><i style={{ width: `${Math.min(100, Math.max(2, l.danger || 0))}%`, background: levelHue(level) }} /></span>
-                    <small>{(l.critical || 0).toLocaleString()} critical frames · {l.incidents || 0} incidents</small>
+                    <small>{(l.critical || 0).toLocaleString()} critical frame rows · {l.critical_encounters ?? "?"} tracked objects</small>
                   </div>
                 );
               })}
@@ -166,25 +163,12 @@ export default function Analytics({ videos }) {
                 ]}
               />
             </Panel>
-            <Panel title="Before vs after detection system">
-              <div className="sw-ba">
-                <div className="ba-head"><span /><span>Without</span><span>With RoadSense</span><span /></div>
-                {baRows.map(([k, v]) => {
-                  const unit = k === "response_time_s" ? " s" : "%";
-                  const after = +ba.after[k];
-                  return (
-                    <div className="ba-row" key={k}>
-                      <span className="l">{BA_LABELS[k] || k.replace(/_/g, " ")}</span>
-                      <span className="bar before"><i style={{ width: "100%" }} /><em>{v}{unit}</em></span>
-                      <span className="bar after"><i style={{ width: `${Math.max(4, Math.min(100, (after / v) * 100))}%` }} /><em>{after}{unit}</em></span>
-                      <b>−{ba.reduction_pct[k]}%</b>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="sw-note" style={{ marginTop: 10 }}>
-                Before = unassisted driving, after = with RoadSense alerts. Figures are a modelled
-                projection for this benchmark, not a measured field trial.
+            <Panel title="What these counts mean">
+              <div className="sw-note">
+                A detection is one box in one frame, so one pothole seen for 2 seconds counts about
+                60 times. A critical encounter is one tracked object that reached CRITICAL at least
+                once. Neither number is a count of real hazards or of collisions avoided: RoadSense
+                has not been tested in a field trial, so no safety-benefit figure is shown.
               </div>
             </Panel>
           </div>

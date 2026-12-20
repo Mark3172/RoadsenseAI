@@ -28,11 +28,14 @@ export default function AlertCenter({ videos }) {
   useEffect(() => {
     getAlerts().then((value) => {
       const list = (Array.isArray(value) ? value : []).filter((a) => a.level === "CRITICAL");
+      // Alerts already stored when the page opens are history: no chime.
+      // Only an alert that arrives while the page is open chimes.
+      const firstLoad = seen.current.size === 0;
       const fresh = list.filter((a) => !seen.current.has(a.id));
       fresh.forEach((a) => seen.current.add(a.id));
-      setNewIds(fresh.map((a) => a.id));
+      setNewIds(firstLoad ? [] : fresh.map((a) => a.id));
       setAlerts(list);
-      if (settings.sound && fresh.some((a) => a.level === "CRITICAL")) playAlertSound("CRITICAL");
+      if (!firstLoad && settings.sound && fresh.some((a) => a.level === "CRITICAL")) playAlertSound("CRITICAL");
     });
   }, [settings.sound]);
 
@@ -45,7 +48,7 @@ export default function AlertCenter({ videos }) {
   const simulateNew = () => {
     const id = `sim-${Date.now()}`;
     const a = {
-      id, video_id: "video_3", video_title: "Pothole and Road-Surface Hazard Detection", time: "00:25",
+      id, video_id: "road_video_3_mp4_e0e86b", video_title: "Pothole and Road-Surface Hazard Detection", time: "00:25",
       level: "CRITICAL", object: "pothole", label: "BRAKE AND AVOID ROAD DAMAGE",
       distance_m: 1.8, ttc_s: null, confidence: 0.71, status: "open", assignee: null,
     };

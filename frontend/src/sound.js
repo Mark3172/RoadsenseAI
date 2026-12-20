@@ -1,5 +1,18 @@
 let ctx = null;
 
+// Browsers start audio suspended until the person interacts with the page, so
+// the first red chime could be silent. Unlock on the first click or key press.
+if (typeof window !== "undefined") {
+  const unlock = () => {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === "suspended") ctx.resume();
+    } catch { /* audio unavailable */ }
+  };
+  window.addEventListener("pointerdown", unlock, { once: true, capture: true });
+  window.addEventListener("keydown", unlock, { once: true, capture: true });
+}
+
 export function playAlertSound(level) {
   if (typeof window === "undefined") return;
   try {

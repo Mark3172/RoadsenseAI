@@ -95,6 +95,22 @@ export async function getPerformance() {
   }
 }
 
+// ──────────────────────────────────────────────────────────────── investigation
+// The recorded alert plus an evidence assessment that only uses frames up to
+// the decision (the evidence cutoff). Null when the backend is offline: the
+// panel then says the investigation needs the backend.
+export async function getEncounter(videoId, frame, trackKey) {
+  const q = new URLSearchParams({ frame: String(frame) });
+  if (trackKey) q.set("track_key", trackKey);
+  try { return await apiFetch(`/videos/${videoId}/encounter?${q}`); } catch { return null; }
+}
+
+// Later evidence, fetched only when the person presses Reveal.
+export async function getHindsight(videoId, frame, trackKey, ms = 200) {
+  const q = new URLSearchParams({ frame: String(frame), track_key: trackKey, ms: String(ms) });
+  try { return await apiFetch(`/videos/${videoId}/encounter/hindsight?${q}`); } catch { return null; }
+}
+
 // ──────────────────────────────────────────────────────────────── prolog + simulator
 export async function prologTrace(body) {
   try {
@@ -176,25 +192,17 @@ function synthesizeAlerts() {
 
 function synthesizeAnalytics() {
   const totals = { SAFE: 0, CAUTION: 0, WARNING: 0, CRITICAL: 0 };
-  let detections = 0, incidents = 0, frames = 0, fpsSum = 0, minTtc = Infinity;
+  let detections = 0, incidents = 0, frames = 0, fpsSum = 0, fpsN = 0, minTtc = Infinity;
   VIDEOS.forEach((v) => {
     LEVELS.forEach((l) => (totals[l] += v.risk_counts[l] || 0));
     detections += v.total_detections;
     incidents += v.incidents;
     frames += v.frames;
-    fpsSum += v.average_processing_fps;
+    if (v.average_processing_fps) { fpsSum += v.average_processing_fps; fpsN += 1; }
     if (v.minimum_ttc_s != null) minTtc = Math.min(minTtc, v.minimum_ttc_s);
   });
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const daily = days.map((day, i) => {
-    const f = 0.6 + 0.45 * Math.sin(i / 7 * Math.PI * 2);
-    const counts = {};
-    LEVELS.forEach((l) => (counts[l] = Math.max(1, Math.round((totals[l] / 7) * f))));
-    return { day, counts, safety_score: score(counts), potholes: Math.round(20 * f) };
-  });
   return {
-    totals: { ...totals, detections, incidents, frames, min_ttc: minTtc, avg_fps: fpsSum / VIDEOS.length, clips: VIDEOS.length },
-    daily,
+    totals: { ...totals, detections, incidents, frames, min_ttc: minTtc, avg_fps: fpsN ? +(fpsSum / fpsN).toFixed(2) : null, critical_encounters: null, clips: VIDEOS.length },
     locations: VIDEOS.map((v) => ({
       name: v.location,
       video: v.title,
@@ -210,12 +218,6 @@ function synthesizeAnalytics() {
       pedestrians: VIDEOS.map((v) => v.object_counts.person || 0),
       vehicles: VIDEOS.map((v) => (v.object_counts.car || 0) + (v.object_counts.truck || 0) + (v.object_counts.bus || 0)),
     },
-    before_after: {
-      label: "Modelled projection from this run",
-      before: { incident_rate: 9.4, response_time_s: 8.2, collision_risk: 22.0 },
-      after: { incident_rate: 3.1, response_time_s: 2.1, collision_risk: 7.0 },
-      reduction_pct: { incident_rate: 67, response_time_s: 74, collision_risk: 68 },
-    },
   };
 }
 
@@ -230,7 +232,7 @@ function synthesizePerformance() {
   const perVideo = VIDEOS.map((v) => ({
     video: v.title,
     fps: v.average_processing_fps,
-    latency_ms: Math.round(1000 / v.average_processing_fps),
+    latency_ms: v.average_processing_fps ? Math.round(1000 / v.average_processing_fps) : null,
     detections: v.total_detections,
     false_positives: 0,
     pothole_recall: v.object_counts.pothole ? 48.2 : 0,

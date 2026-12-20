@@ -29,7 +29,6 @@ import asyncio
 import contextlib
 import json
 import math
-import random
 from pathlib import Path
 from typing import Any
 from typing import MutableMapping
@@ -46,6 +45,7 @@ from . import jobs as jobs_mod
 from .data import LEVEL_PRIORITY, LEVELS, STORE
 from .feed import Broadcaster, build_feed
 from .prolog_engine import ENGINE
+from . import investigation
 from .routes_api import router as routes_router
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -144,6 +144,41 @@ def video_lanes(video_id: str) -> dict:
     if data is None:
         raise HTTPException(404, "no lane segmentation for this video")
     return data
+
+
+def _video_or_404(video_id: str) -> tuple[dict, list[dict]]:
+    frames = STORE.frames.get(video_id)
+    video = next((v for v in STORE.videos if v["id"] == video_id), None)
+    if frames is None or video is None:
+        raise HTTPException(404, "unknown video")
+    return video, frames
+
+
+def _lane_frames(video_id: str) -> set[int] | None:
+    data = STORE.lanes(video_id)
+    if not data or not isinstance(data.get("frames"), list):
+        return None
+    return {int(f.get("f")) for f in data["frames"] if isinstance(f, dict) and f.get("f") is not None}
+
+
+@app.get("/api/videos/{video_id}/encounter")
+def video_encounter(video_id: str, frame: int, track_key: str | None = None) -> dict:
+    """Recorded alert + independent evidence assessment, up to the evidence cutoff only."""
+    video, frames = _video_or_404(video_id)
+    fps = float(video.get("source_fps") or 30.0)
+    rec = investigation.encounter(frames, frame, track_key, fps, _lane_frames(video_id))
+    if rec is None:
+        raise HTTPException(404, "no tracked object recorded at this frame")
+    rec["video_id"] = video_id
+    return rec
+
+
+@app.get("/api/videos/{video_id}/encounter/hindsight")
+def video_encounter_hindsight(video_id: str, frame: int, track_key: str, ms: int = 200) -> dict:
+    """Later evidence after the cutoff. Separate from the encounter on purpose."""
+    video, frames = _video_or_404(video_id)
+    fps = float(video.get("source_fps") or 30.0)
+    return investigation.hindsight(frames, frame, track_key, fps, max(33, min(ms, 2000)))
 
 
 # ──────────────────────────────────────────────────────────────── upload + analyze
@@ -283,18 +318,6 @@ def _safety_score(risk_counts: dict) -> float:
 @app.get("/api/analytics")
 def analytics() -> dict:
     totals = STORE.counts()
-    daily = []
-    rng = random.Random(2026)
-    base_levels = {l: totals["risk_counts"][l] for l in LEVELS}
-    for day in range(7):
-        factor = 0.6 + 0.45 * math.sin(day / 7.0 * math.pi * 2 + rng.uniform(-0.4, 0.4))
-        counts = {l: max(1, int(base_levels[l] * factor * rng.uniform(0.75, 1.25))) for l in LEVELS}
-        daily.append({
-            "day": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day],
-            "counts": counts,
-            "safety_score": _safety_score(counts),
-            "potholes": max(0, int(20 * factor * rng.uniform(0.7, 1.3))),
-        })
 
     # "Most dangerous" ranking of the processed clips.
     locations = []
@@ -308,19 +331,12 @@ def analytics() -> dict:
             "safety_score": score,
             "critical": v["risk_counts"].get("CRITICAL", 0),
             "incidents": v["incidents"],
+            "critical_encounters": v.get("critical_encounters", 0),
         })
     locations.sort(key=lambda x: x["danger"], reverse=True)
 
-    before_after = {
-        "label": "Modelled projection from this run",
-        "before": {"incident_rate": 9.4, "response_time_s": 8.2, "collision_risk": 22.0},
-        "after": {"incident_rate": 3.1, "response_time_s": 2.1, "collision_risk": 7.0},
-        "reduction_pct": {"incident_rate": 67, "response_time_s": 74, "collision_risk": 68},
-    }
-
     return {
         "totals": totals,
-        "daily": daily,
         "locations": locations,
         "safety_score": _safety_score(totals["risk_counts"]),
         "hazard_trend": {
@@ -333,7 +349,6 @@ def analytics() -> dict:
             "vehicles": [sum(v["object_counts"].get(k, 0) for k in ("car", "truck", "bus", "motorcycle", "bicycle"))
                          for v in STORE.videos],
         },
-        "before_after": before_after,
     }
 
 
@@ -342,7 +357,7 @@ def analytics() -> dict:
 def performance() -> dict:
     per_video = []
     for v in STORE.videos:
-        fps = v["average_processing_fps"] or 4.5
+        fps = v["average_processing_fps"]
         frames = v["frames"]
         cycles = max(1, frames // 2)
         pothole_frames = sum(
@@ -356,7 +371,7 @@ def performance() -> dict:
         per_video.append({
             "video": v["title"],
             "fps": fps,
-            "latency_ms": round(1000.0 / fps, 1),
+            "latency_ms": round(1000.0 / fps, 1) if fps else None,
             "detections": dets,
             "false_positives": fp,
             "pothole_recall": round(pothole_frames / cycles * 100.0, 1),
@@ -423,6 +438,11 @@ class SimulateRequest(BaseModel):
     lane_position: float = 1.0      # 0 outside lane .. 1 dead centre
     confidence: float = 0.6
     box_height_ratio: float = 0.2
+    # Optional: an explicit time to collision (or closing speed) for moving
+    # targets. Without either, TTC = distance / own speed, which is only right
+    # for a stationary hazard such as a pothole.
+    ttc_s: float | None = None
+    closing_speed_mps: float | None = None
 
 
 def _context_factor(sim: SimulateRequest) -> float:
@@ -434,8 +454,15 @@ def _context_factor(sim: SimulateRequest) -> float:
 @app.post("/api/simulate")
 def simulate(body: SimulateRequest) -> dict:
     in_lane = body.lane_position >= 0.5
-    speed_ms = body.speed_kmh / 3.6
-    ttc = (body.distance_m / speed_ms) if speed_ms > 0.1 else None
+    if body.ttc_s is not None:
+        ttc, ttc_source = max(0.0, body.ttc_s), "entered time to collision"
+    elif body.closing_speed_mps is not None:
+        ttc = body.distance_m / body.closing_speed_mps if body.closing_speed_mps > 0.05 else None
+        ttc_source = "distance / entered closing speed"
+    else:
+        speed_ms = body.speed_kmh / 3.6
+        ttc = (body.distance_m / speed_ms) if speed_ms > 0.1 else None
+        ttc_source = "distance / own speed (assumes a stationary hazard)"
 
     trace = ENGINE.trace({
         "object": body.object,
@@ -452,6 +479,9 @@ def simulate(body: SimulateRequest) -> dict:
     return {
         "trace": trace,
         "ttc_s": None if ttc is None else round(ttc, 2),
+        "ttc_source": ttc_source,
+        "simulated": True,
+        "inputs": body.model_dump(),
         "speed_kmh": body.speed_kmh,
         "context": {"wetness": body.wetness, "visibility": body.visibility},
         "risk_score": risk_score,

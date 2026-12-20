@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import random
 import threading
 import time
 from collections import defaultdict
@@ -151,8 +150,10 @@ class LiveFeed:
         with self.lock:
             base = dict(self.snapshot)
             base.pop("type", None)
-        fps = round(random.uniform(4.2, 5.3), 2)
-        latency = round(1000.0 / fps + random.uniform(2, 14), 1)
+        # Measured processing speed of the recorded run (main.py summary).
+        # Unknown stays None so the dashboard shows "unavailable".
+        fps = video.get("average_processing_fps") or None
+        latency = round(1000.0 / fps, 1) if fps else None
         source_fps = float(video.get("source_fps") or 30.0)
 
         detections = []

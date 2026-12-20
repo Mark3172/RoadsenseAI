@@ -34,8 +34,10 @@ function useStats(videos) {
     return [
       { label: "Clips analysed", value: list.length },
       { label: "Detections", value: sum((v) => v.total_detections) },
-      { label: "Potholes found", value: sum((v) => v.object_counts?.pothole) },
-      { label: "Critical moments", value: sum((v) => v.risk_counts?.CRITICAL) },
+      { label: "Pothole boxes (all frames)", value: sum((v) => v.object_counts?.pothole) },
+      list.some((v) => Number.isFinite(+v.critical_encounters))
+        ? { label: "Critical encounters", value: sum((v) => v.critical_encounters) }
+        : { label: "Critical frame rows", value: sum((v) => v.risk_counts?.CRITICAL) },
       { label: "Lane tracked", value: lanes.length ? `${Math.round((lanes.reduce((a, b) => a + +b, 0) / lanes.length) * 100)}%` : "—" },
     ];
   }, [videos]);
