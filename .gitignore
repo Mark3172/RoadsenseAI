@@ -33,3 +33,6 @@ videos/road_video_5.mp4
 videos/road_video_6.mp4
 videos/road_video_7.mp4
 videos/road_video_8.mp4
+
+# OpenVINO copies of the YOLO weights (made on first CPU run)
+models/openvino/

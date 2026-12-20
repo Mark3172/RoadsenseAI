@@ -7,20 +7,20 @@
   "processing_height": 720,
   "source_fps": 25.0,
   "duration_s": 27.68,
-  "total_detections": 3421,
+  "total_detections": 3489,
   "risk_counts": {
-    "SAFE": 1247,
-    "WARNING": 1227,
-    "CRITICAL": 821,
-    "CAUTION": 126
+    "SAFE": 2487,
+    "WARNING": 440,
+    "CRITICAL": 538,
+    "CAUTION": 24
   },
   "object_counts": {
-    "pothole": 3421
+    "pothole": 3489
   },
-  "incidents": 134,
-  "minimum_ttc_s": 0.31,
-  "processing_seconds": 146.6,
-  "average_processing_fps": 4.75,
+  "incidents": 93,
+  "minimum_ttc_s": 0.426,
+  "processing_seconds": 62.24,
+  "average_processing_fps": 11.18,
   "detection_interval": 1,
   "low_light_frames": 0,
   "night_video": false,
@@ -41,18 +41,18 @@
   "pipeline": {
     "max_read_queue": 8,
     "max_result_queue": 0,
-    "inference_avg_s": 0.2117,
+    "inference_avg_s": 0.0898,
     "dropped_frames": 0
   },
   "triggered_rule_counts": {
-    "object_outside_vehicle_lane": 1172,
-    "road_damage_warning": 1227,
-    "brake_and_avoid_road_damage": 821,
-    "caution_object_in_vehicle_lane": 126,
-    "object_at_safe_distance": 75
+    "object_outside_vehicle_lane": 2452,
+    "road_damage_warning": 440,
+    "brake_and_avoid_road_damage": 538,
+    "caution_object_in_vehicle_lane": 24,
+    "object_at_safe_distance": 35
   },
   "decision_source_counts": {
-    "prolog": 3421
+    "prolog": 3489
   },
   "triggered_rule_examples": {
     "object_outside_vehicle_lane": "Object is outside the vehicle lane and not an immediate collision threat.",
@@ -62,13 +62,13 @@
     "object_at_safe_distance": "Object is at a safe distance."
   },
   "rule_conflicts": {
-    "detections_with_conflicts": 3346,
+    "detections_with_conflicts": 3454,
     "overridden_rule_counts": {
-      "object_at_safe_distance": 3346,
-      "generic_warning": 2048,
-      "caution_object_in_vehicle_lane": 2048,
-      "brake_now_object_too_close": 821,
-      "road_damage_warning": 821
+      "object_at_safe_distance": 3454,
+      "generic_warning": 978,
+      "caution_object_in_vehicle_lane": 978,
+      "brake_now_object_too_close": 538,
+      "road_damage_warning": 538
     },
     "rule_priorities": {
       "brake_immediately_person_ahead": 100,
@@ -183,6 +183,53 @@
       {
         "object": "pothole",
         "frame": 5,
+        "winner": {
+          "rule_id": "brake_and_avoid_road_damage",
+          "risk": "CRITICAL",
+          "priority": 95,
+          "explanation": "Immediate maneuver to avoid road damage is required."
+        },
+        "overridden": [
+          {
+            "rule_id": "brake_now_object_too_close",
+            "risk": "CRITICAL",
+            "priority": 90,
+            "explanation": "Object detected very close; immediate braking advised.",
+            "winner": false
+          },
+          {
+            "rule_id": "road_damage_warning",
+            "risk": "WARNING",
+            "priority": 62,
+            "explanation": "Road damage ahead; slow down and prepare to avoid.",
+            "winner": false
+          },
+          {
+            "rule_id": "generic_warning",
+            "risk": "WARNING",
+            "priority": 55,
+            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
+            "winner": false
+          },
+          {
+            "rule_id": "caution_object_in_vehicle_lane",
+            "risk": "CAUTION",
+            "priority": 40,
+            "explanation": "Object detected in vehicle lane; exercise caution.",
+            "winner": false
+          },
+          {
+            "rule_id": "object_at_safe_distance",
+            "risk": "SAFE",
+            "priority": 20,
+            "explanation": "Object is at a safe distance.",
+            "winner": false
+          }
+        ]
+      },
+      {
+        "object": "pothole",
+        "frame": 6,
         "winner": {
           "rule_id": "brake_and_avoid_road_damage",
           "risk": "CRITICAL",
@@ -602,53 +649,6 @@
             "winner": false
           }
         ]
-      },
-      {
-        "object": "pothole",
-        "frame": 16,
-        "winner": {
-          "rule_id": "brake_and_avoid_road_damage",
-          "risk": "CRITICAL",
-          "priority": 95,
-          "explanation": "Immediate maneuver to avoid road damage is required."
-        },
-        "overridden": [
-          {
-            "rule_id": "brake_now_object_too_close",
-            "risk": "CRITICAL",
-            "priority": 90,
-            "explanation": "Object detected very close; immediate braking advised.",
-            "winner": false
-          },
-          {
-            "rule_id": "road_damage_warning",
-            "risk": "WARNING",
-            "priority": 62,
-            "explanation": "Road damage ahead; slow down and prepare to avoid.",
-            "winner": false
-          },
-          {
-            "rule_id": "generic_warning",
-            "risk": "WARNING",
-            "priority": 55,
-            "explanation": "Slow down: hazard detected ahead in vehicle lane.",
-            "winner": false
-          },
-          {
-            "rule_id": "caution_object_in_vehicle_lane",
-            "risk": "CAUTION",
-            "priority": 40,
-            "explanation": "Object detected in vehicle lane; exercise caution.",
-            "winner": false
-          },
-          {
-            "rule_id": "object_at_safe_distance",
-            "risk": "SAFE",
-            "priority": 20,
-            "explanation": "Object is at a safe distance.",
-            "winner": false
-          }
-        ]
       }
     ]
   },
@@ -659,7 +659,7 @@
   "distance_calibration": {
     "method": "auto_lane_ground",
     "horizon_y": 82.0,
-    "horizon_samples": 0,
+    "horizon_samples": 1,
     "horizon_source": "road_edge",
     "scale_px_m": 910.0,
     "scale_anchors": 0,
@@ -670,38 +670,18 @@
     "common_image_size": 640,
     "road_damage": "best.pt",
     "segmentation": "yolopv2_seg_fp16.onnx",
-    "segmentation_backend": "onnxruntime:CPUExecutionProvider",
-    "pothole": "pothole_yolo11n.pt"
+    "segmentation_backend": "openvino:CPU",
+    "pothole": "pothole_yolo11n.pt",
+    "inference_backend": "openvino"
   },
   "lane_analysis": {
     "method": "yolopv2_pixel_segmentation",
     "segmentation_interval": 2,
     "segmented_frames": 346,
-    "ego_lane_coverage": 0.64,
-    "lane_departure_frames": 97,
-    "lane_departure_events": [
-      {
-        "frame": 397,
-        "video_time_s": 15.88,
-        "side": "RIGHT"
-      },
-      {
-        "frame": 481,
-        "video_time_s": 19.24,
-        "side": "RIGHT"
-      },
-      {
-        "frame": 530,
-        "video_time_s": 21.2,
-        "side": "RIGHT"
-      },
-      {
-        "frame": 544,
-        "video_time_s": 21.76,
-        "side": "RIGHT"
-      }
-    ],
-    "segmentation_avg_ms": 183.8,
+    "ego_lane_coverage": 0.932,
+    "lane_departure_frames": 0,
+    "lane_departure_events": [],
+    "segmentation_avg_ms": 65.5,
     "lanes_file": "road_video_3.mp4_lanes.json"
   }
 }

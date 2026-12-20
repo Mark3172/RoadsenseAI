@@ -191,7 +191,7 @@ export default function AnalyzeVideo({ onVideosChanged, onOpenVideo }) {
               ))}
             </div>
             <p className="sw-eyebrow" style={{ marginTop: 10, lineHeight: 1.6, textTransform: "none", letterSpacing: 0 }}>
-              On a CPU, Balanced processes about 5 to 6 frames per second, so a one-minute clip takes about 5 minutes. A GPU is much faster.
+              On a laptop without a GPU, Balanced now processes about 10 to 12 frames per second (a one-minute clip takes about 2 to 3 minutes). The first run takes about a minute longer while it prepares faster CPU copies of the models.
             </p>
           </Panel>
 
@@ -207,7 +207,7 @@ export default function AnalyzeVideo({ onVideosChanged, onOpenVideo }) {
                   <div className="row" key={v.name}>
                     <Film size={14} />
                     <div className="grow sw-truncate">
-                      <span>{v.name}</span>
+                      <span title={v.name}>{v.name}</span>
                       <small>{v.size_mb} MB · {v.processed ? "analysed" : "not analysed"}</small>
                     </div>
                     <button className="sw-linkbtn" disabled={!!job} onClick={() => analyse(v.name)}>

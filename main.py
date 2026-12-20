@@ -16,8 +16,15 @@ from typing import Any, TypeAlias
 import cv2
 import numpy as np
 from ultralytics import YOLO
+try:  # no usage analytics from a local dashcam tool
+    from ultralytics import settings as _yolo_settings
+    if _yolo_settings.get("sync", False):
+        _yolo_settings.update({"sync": False})
+except Exception:
+    pass
 
 import object_tracking
+import cpu_accel
 from ground_calibration import GroundPlaneCalibrator
 
 try:
@@ -115,6 +122,9 @@ def report_progress(frame: int, total: int, stage: str = "analyzing", force: boo
         pass
 # Frames wider than this are downscaled before processing (see process_video).
 MAX_PROCESSING_WIDTH = 1920
+CPU_MAX_PROCESSING_WIDTH = 1280
+WRITE_AT_PROCESSING_SIZE = False  # True on CPU, see process_video
+INFERENCE_BACKEND = "pytorch"  # "openvino" when the CPU fast path is active
 # best.pt was evidently trained near 416: on road_video_3 it finds 439 potholes
 # at imgsz=416 versus 190 at 640 and only 38 at 960, and 416 is also the
 # fastest (5.3 ms vs 5.7 ms). Larger is emphatically not better for this model.
@@ -159,6 +169,10 @@ BOX_SMOOTH_ALPHA = 0.70
 ROAD_DAMAGE_DISTANCE_ALPHA = 0.75
 LANE_SMOOTH_ALPHA = 0.20
 SEG_LANE_SMOOTH_ALPHA = 0.45
+LANE_ALPHA_MIN = 0.18        # segmentation lanes: weight of a new fit that barely moved
+LANE_ALPHA_MAX = 0.65        # ...and of one that moved by LANE_ALPHA_MOVE_RATIO of the width
+LANE_ALPHA_MOVE_RATIO = 0.04
+LANE_PATCH_MAX_RUN = 8       # updates a jumping side may be held before the new fit wins
 # Lane temporal-tracking gates (see LaneTracker).
 LIVE_READER_QUEUE_SIZE = 2          # shallow queue for the live preview path
 MAX_LANE_MISSED_FRAMES = 3          # coast this long through detection gaps
@@ -1254,6 +1268,7 @@ class LaneTracker:
         self.missed = 0
         self.last_valid_frame = -1
         self.rejected = 0
+        self.patch_run = 0
 
     @staticmethod
     def _centre_and_width(polygon: np.ndarray) -> tuple[float, float]:
@@ -1282,6 +1297,29 @@ class LaneTracker:
             return False
         return True
 
+    def _patch_one_side(self, candidate: np.ndarray) -> np.ndarray | None:
+        k = len(candidate) // 2
+        idx_r = np.arange(1, k + 1)
+        idx_l = np.concatenate([[0], np.arange(k + 1, 2 * k)])
+        cand = candidate.astype(np.float32)
+        prev = self.polygon.astype(np.float32)
+        near = cand[:, 1] >= np.median(cand[:, 1])
+        limit = 0.05 * self.width
+        moves = {}
+        for name, idx in (("left", idx_l), ("right", idx_r)):
+            sel = idx[near[idx]]
+            moves[name] = float(np.median(np.abs(cand[sel, 0] - prev[sel, 0]))) if sel.size else np.inf
+        good, bad = ("left", "right") if moves["left"] <= moves["right"] else ("right", "left")
+        if moves[good] > limit or moves[bad] <= limit:
+            return None
+        gidx = idx_l if good == "left" else idx_r
+        bidx = idx_r if good == "left" else idx_l
+        shift = float(np.median(cand[gidx, 0] - prev[gidx, 0]))
+        out = cand.copy()
+        out[bidx, 0] = prev[bidx, 0] + shift
+        out[bidx, 1] = prev[bidx, 1]
+        return np.rint(out).astype(np.int32)
+
     def _clamp_vertices(self, candidate: np.ndarray) -> np.ndarray:
         """Soft-clamp each vertex toward the previous polygon so that small
         residual jitter is absorbed without rejecting the entire frame."""
@@ -1305,6 +1343,22 @@ class LaneTracker:
             # resample so blending and jump checks compare like with like.
             raw_polygon = roadseg.resample_lane_polygon(raw_polygon, len(self.polygon) // 2)
         accepted = detected and self._plausible(raw_polygon)
+        if (detected and not accepted and self.segmentation and self.polygon is not None
+                and len(raw_polygon) == len(self.polygon)):
+            # One side jumped (a kerb, a merging line, a car hiding a line)
+            # while the other agrees with the track: keep the good side and
+            # move the jumping side with it, instead of dropping the frame.
+            patched = self._patch_one_side(raw_polygon) if self.patch_run < LANE_PATCH_MAX_RUN else None
+            if patched is not None:
+                raw_polygon, accepted = patched, True
+                self.patch_run += 1
+            elif self.patch_run >= LANE_PATCH_MAX_RUN:
+                # That side has stayed elsewhere for a while: it really moved
+                # (lane change, new marking). Start again from the new fit.
+                self.polygon, accepted = None, True
+                self.patch_run = 0
+        else:
+            self.patch_run = 0
         if detected and not accepted:
             self.rejected += 1
 
@@ -1312,9 +1366,18 @@ class LaneTracker:
             if self.polygon is None:
                 self.polygon = raw_polygon.astype(np.int32)
             else:
-                blended = (self.alpha * raw_polygon.astype(np.float32)
-                           + (1.0 - self.alpha) * self.polygon.astype(np.float32))
-                self.polygon = np.rint(blended).astype(np.int32)
+                old = self.polygon.astype(np.float32)
+                new = raw_polygon.astype(np.float32)
+                if self.segmentation:
+                    # Adaptive smoothing per vertex: small frame-to-frame
+                    # wobble is damped hard, a real move (curve, lane change)
+                    # is followed quickly.
+                    move = np.abs(new[:, :1] - old[:, :1])
+                    alpha = LANE_ALPHA_MIN + (LANE_ALPHA_MAX - LANE_ALPHA_MIN) * np.clip(
+                        move / (LANE_ALPHA_MOVE_RATIO * self.width), 0.0, 1.0)
+                else:
+                    alpha = self.alpha
+                self.polygon = np.rint(alpha * new + (1.0 - alpha) * old).astype(np.int32)
             self.missed = 0
             self.last_valid_frame = frame_no
             self.confidence = min(1.0, self.confidence + 0.34)
@@ -2174,11 +2237,16 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     h = int(round(source_h * scale)) if needs_resize else source_h
     if needs_resize:
         print(f"Downscaling {source_w}x{source_h} -> {w}x{h} for processing")
+    # The annotated video is written at the source size, except on a CPU
+    # where drawing and encoding 4K/1080p frames was the slowest stage; there
+    # it is written at the processing size (the dashboard scales it anyway).
+    out_w, out_h = (w, h) if WRITE_AT_PROCESSING_SIZE else (source_w, source_h)
+    upscale_output = (out_w, out_h) != (w, h)
 
     vs = vis_scale(w, h)
     print(f"  Input resolution:       {source_w}x{source_h}")
     print(f"  Processing resolution:  {w}x{h}")
-    print(f"  Output-video resolution:{source_w}x{source_h}")
+    print(f"  Output-video resolution:{out_w}x{out_h}")
     print(f"  Visualization scale:    {vs:.2f}")
 
     video_out = OUTPUT_FOLDER / f"{path.stem}_advanced.mp4"
@@ -2193,11 +2261,11 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
     # The output video always uses the source resolution; frames are upscaled
     # back from the processing resolution before drawing overlays.
     fourcc = getattr(cv2, "VideoWriter_fourcc")
-    writer = cv2.VideoWriter(str(video_out), fourcc(*"avc1"), source_fps, (source_w, source_h))
+    writer = cv2.VideoWriter(str(video_out), fourcc(*"avc1"), source_fps, (out_w, out_h))
     # getattr keeps this tolerant of writer stand-ins that don't implement isOpened
     if not getattr(writer, "isOpened", lambda: True)():
         print("H.264 writer unavailable; falling back to mp4v")
-        writer = cv2.VideoWriter(str(video_out), fourcc(*"mp4v"), source_fps, (source_w, source_h))
+        writer = cv2.VideoWriter(str(video_out), fourcc(*"mp4v"), source_fps, (out_w, out_h))
 
     # Pipeline items
     @dataclass
@@ -2421,6 +2489,8 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                             lane_stats["departure_events"].append(
                                 {"frame": frame_no, "video_time_s": round(video_time, 2), "side": seg.departure})
                     last_departure = seg.departure
+                    # Ego lane lines follow the tracked lane, not the raw fit.
+                    seg.curves = roadseg.sync_ego_curves(seg.curves, polygon, bool(lane_visible))
                     if frame_no == 1 or frame_no % lane_export_every == 0:
                         lane_frames.append({
                             "f": frame_no,
@@ -2713,11 +2783,11 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
 
                         # Upscale to source resolution and map detection
                         # coordinates when the frame was downscaled for processing.
-                        if needs_resize:
-                            draw_frame = cv2.resize(p.frame, (source_w, source_h),
+                        if upscale_output:
+                            draw_frame = cv2.resize(p.frame, (out_w, out_h),
                                                     interpolation=cv2.INTER_LINEAR)
-                            sx = source_w / w
-                            sy = source_h / h
+                            sx = out_w / w
+                            sy = out_h / h
                             draw_polygon = (p.polygon.astype(np.float32)
                                             * np.array([sx, sy])).astype(np.int32)
                         else:
@@ -2813,11 +2883,11 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
                     # overlay info and draw
                     # Upscale to source resolution and map detection
                     # coordinates when the frame was downscaled for processing.
-                    if needs_resize:
-                        draw_frame = cv2.resize(p.frame, (source_w, source_h),
+                    if upscale_output:
+                        draw_frame = cv2.resize(p.frame, (out_w, out_h),
                                                 interpolation=cv2.INTER_LINEAR)
-                        sx = source_w / w
-                        sy = source_h / h
+                        sx = out_w / w
+                        sy = out_h / h
                         draw_polygon = (p.polygon.astype(np.float32)
                                         * np.array([sx, sy])).astype(np.int32)
                     else:
@@ -3037,6 +3107,7 @@ def process_video(path: Path, common: YOLO, custom: YOLO, expert: PrologRiskEngi
         "segmentation": getattr(segmenter, "backend", None) and segmenter.model_path.name,
         "segmentation_backend": getattr(segmenter, "backend", None),
         "pothole": POTHOLE_SOURCE if any(src == POTHOLE_SOURCE for _, src in (extra_models or [])) else None,
+        "inference_backend": INFERENCE_BACKEND,
     }
     if lane_stats["segmentation_frames"]:
         seg_times = lane_stats["seg_times"] or [0.0]
@@ -3347,10 +3418,21 @@ def main() -> None:
     parser.add_argument("--seg-interval", type=int, help="Segment every N frames (default: 1 on GPU, 2 on CPU)")
     parser.add_argument("--style", choices=["adas", "boxes"], default="adas",
                         help="Annotated-video look: adas (driver-assist lanes, ID/distance badges, HUD) or boxes (classic)")
+    parser.add_argument("--no-openvino", action="store_true",
+                        help="On a CPU, keep PyTorch/onnxruntime instead of the faster OpenVINO copies")
     parser.add_argument("--progress-file", help="Write JSON progress here while processing (used by the web upload)")
     args = parser.parse_args()
 
     INFERENCE_DEVICE = select_device(args.device)
+    cpu_accel.DISABLED = bool(args.no_openvino)
+    on_cpu = str(INFERENCE_DEVICE).startswith("cpu")
+    if on_cpu:
+        # Detection and segmentation run at 640 px whatever the frame size, so
+        # on a CPU a 1280 px working frame gives the same detections while
+        # decoding/drawing/encoding 4K or 1080p clips much less.
+        global MAX_PROCESSING_WIDTH, WRITE_AT_PROCESSING_SIZE
+        MAX_PROCESSING_WIDTH = CPU_MAX_PROCESSING_WIDTH
+        WRITE_AT_PROCESSING_SIZE = True
     DEBUG_PERFORMANCE = args.debug_performance
     PROGRESS_FILE = Path(args.progress_file) if args.progress_file else None
     OVERLAY_STYLE = args.style
@@ -3431,6 +3513,27 @@ def main() -> None:
     print("Common model classes:", common.names)
     print("Custom model classes:", custom.names)
     extra_models = load_extra_models()
+    global INFERENCE_BACKEND
+    if cpu_accel.wanted(INFERENCE_DEVICE) and not COMMON_MODEL_TTA:
+        # Same weights, about 2x faster on a CPU. Cached after the first run.
+        common_path = Path(str(common_weights))
+        if not common_path.is_file():
+            common_path = ROOT / "models" / common_path.name
+        fast = cpu_accel.yolo(common_path, IMAGE_SIZE)
+        if fast is not None:
+            common = fast
+            INFERENCE_BACKEND = "openvino"
+        fast = cpu_accel.yolo(CUSTOM_MODEL_PATH, ROAD_DAMAGE_IMAGE_SIZE)
+        if fast is not None:
+            custom = fast
+        accelerated = []
+        for model, source in extra_models:
+            path = POTHOLE_MODEL_PATH if source == POTHOLE_SOURCE else EXTRA_MODELS_DIR / source
+            size = POTHOLE_IMAGE_SIZE if source == POTHOLE_SOURCE else ROAD_DAMAGE_IMAGE_SIZE
+            accelerated.append((cpu_accel.yolo(path, size) or model, source))
+        extra_models = accelerated
+        if INFERENCE_BACKEND == "openvino":
+            print("Object models: OpenVINO (faster CPU inference)")
     expert = PrologRiskEngine(PROLOG_FILE)
 
     # Direct mode: process only the file supplied with --source.

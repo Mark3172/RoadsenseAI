@@ -142,3 +142,72 @@ class ModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaneAccuracyTests(unittest.TestCase):
+    """Lane-geometry fixes: zebra crossings, bulging sides, unmarked roads,
+    ego lines that follow the tracked lane, one-sided jumps."""
+
+    def test_zebra_crossing_rows_are_detected(self):
+        _, lanes = synthetic_masks()
+        y0 = int(720 * 0.75)
+        for x in range(300, 1000, 70):
+            lanes[y0:y0 + 30, x:x + 35] = 1
+        rows = rs.crossing_rows(lanes)
+        self.assertTrue(rows[y0 + 10])
+        self.assertFalse(rows[int(720 * 0.55)])
+
+    def test_kerb_at_the_side_is_not_a_stop_line(self):
+        _, lanes = synthetic_masks()
+        lanes[600:606, 900:1280] = 1  # long run on the right only
+        self.assertFalse(rs.crossing_rows(lanes)[602])
+
+    def test_sides_never_bulge(self):
+        drivable, lanes = synthetic_masks()
+        # Noise near one line that would bend a free quadratic.
+        lanes[500:520, 1000:1010] = 1
+        poly, ok, _ = rs.fit_ego_lane(drivable, lanes)
+        self.assertTrue(ok)
+        for side in rs.lane_sides(poly):
+            dx = np.diff(side[:, 0].astype(float))
+            dx = dx[np.abs(dx) > 0.5]
+            self.assertFalse(dx.size and dx.max() > 0 and dx.min() < 0, side)
+
+    def test_unmarked_road_gets_a_converging_corridor(self):
+        drivable, _ = synthetic_masks()
+        lanes = np.zeros_like(drivable)
+        poly, ok, info = rs.fit_ego_lane(drivable, lanes, prior=rs.LanePrior())
+        self.assertIsNotNone(poly, info)
+        self.assertEqual(info["left"], "road_corridor")
+        left, right = rs.lane_sides(poly)
+        widths = right[:, 0] - left[:, 0]
+        self.assertTrue(np.all(np.diff(widths) > 0), widths)  # narrows towards the horizon
+        self.assertLess(abs((left[-1, 0] + right[-1, 0]) / 2 - 640), 40)
+
+    def test_ego_curves_follow_the_tracked_lane(self):
+        drivable, lanes = synthetic_masks()
+        poly, _, _ = rs.fit_ego_lane(drivable, lanes)
+        curves = rs.extract_lane_curves(lanes, poly)
+        tracked = poly + np.array([15, 0])
+        synced = rs.sync_ego_curves(curves, tracked, True)
+        roles = sorted(c.role for c in synced if c.role.startswith("ego"))
+        self.assertEqual(roles, ["ego_left", "ego_right"])
+        left, _ = rs.lane_sides(tracked)
+        ego_left = next(c for c in synced if c.role == "ego_left")
+        np.testing.assert_allclose(ego_left.points, left.astype(np.float32))
+        self.assertEqual([c for c in rs.sync_ego_curves(curves, tracked, False) if c.role.startswith("ego")], [])
+
+    def test_tracker_keeps_the_good_side_when_one_jumps(self):
+        drivable, lanes = synthetic_masks()
+        poly, _, _ = rs.fit_ego_lane(drivable, lanes)
+        tracker = main.LaneTracker(1280, 720, alpha=main.SEG_LANE_SMOOTH_ALPHA, segmentation=True)
+        for f in range(3):
+            tracker.update(poly, True, f)
+        jumped = poly.copy()
+        k = len(poly) // 2
+        jumped[1:k + 1, 0] += 300  # right side leaps onto a kerb
+        out, visible, _ = tracker.update(jumped, True, 3)
+        self.assertTrue(visible)
+        _, right = rs.lane_sides(out)
+        _, right0 = rs.lane_sides(poly)
+        self.assertLess(np.abs(right[:, 0] - right0[:, 0]).max(), 20)

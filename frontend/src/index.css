@@ -1055,3 +1055,18 @@ a { color: inherit; text-decoration: none; }
 .sw-lane-missing button { margin-left: auto; font: inherit; font-weight: 600; color: var(--gold); background: transparent;
   border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
 .sw-lane-missing button:hover { background: var(--gold-soft); }
+
+/* Analyze Video clip list: long file names truncate, buttons always fit,
+   no sideways scrolling. */
+.sw-library { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; overflow-y: auto; }
+.sw-library .row { min-width: 0; }
+.sw-library .row span, .sw-library .row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-library .row button { white-space: nowrap; }
+
+/* Dark scrollbars everywhere (the default white ones clash with the theme). */
+* { scrollbar-width: thin; scrollbar-color: rgba(125, 211, 252, 0.35) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(125, 211, 252, 0.28); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(125, 211, 252, 0.5); background-clip: padding-box; }
+*::-webkit-scrollbar-corner { background: transparent; }

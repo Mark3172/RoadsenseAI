@@ -80,16 +80,17 @@ export default function RoadLayer({ sample, show = { road: true, lines: true, eg
       )}
 
       {show.lines && (near.curves
-        // Traced lane lines: one curve per painted line, ego edges highlighted.
-        ? near.curves.map((c, i) => (
-          <polyline
-            key={`c${i}`}
-            points={pts(c.p)}
-            className="sw-lane-curve"
-            data-role={c.r}
-            data-departing={departing && (c.r === "L" || c.r === "R") ? "1" : "0"}
-          />
-        ))
+        // Traced lane lines: one curve per painted line. The car's own two
+        // lines are drawn from the (interpolated) ego lane so they glide with
+        // it and always sit on its edges.
+        ? [
+          ...near.curves.filter((c) => !(sides && (c.r === "L" || c.r === "R"))).map((c, i) => (
+            <polyline key={`c${i}`} points={pts(c.p)} className="sw-lane-curve" data-role={c.r} data-departing="0" />
+          )),
+          ...(sides ? [["L", sides.left], ["R", sides.right]].map(([r, line]) => (
+            <polyline key={`e${r}`} points={pts(line)} className="sw-lane-curve" data-role={r} data-departing={departing ? "1" : "0"} />
+          )) : []),
+        ]
         : (near.lines || []).map((line, i) => (
           <polyline key={`l${i}`} points={pts(line)} className="sw-road-line" filter={`url(#glow-${gid})`} />
         )))}

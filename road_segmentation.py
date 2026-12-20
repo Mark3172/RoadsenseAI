@@ -129,6 +129,8 @@ class RoadSegmenter:
         self.backend = ""
         self._session: Any = None
         self._torch_model: Any = None
+        self._ov: Any = None
+        self.prior = LanePrior()
         self._device = device or "cpu"
         if self.model_path.suffix.lower() == ".onnx":
             self._init_onnx()
@@ -137,6 +139,8 @@ class RoadSegmenter:
 
     # -- loading -----------------------------------------------------------
     def _init_onnx(self) -> None:
+        if self._device.startswith("cpu") and self._init_openvino():
+            return
         import onnxruntime as ort  # imported lazily: optional dependency
 
         available = ort.get_available_providers()
@@ -158,6 +162,20 @@ class RoadSegmenter:
         else:
             self._out_names = outputs[-2:]
         self.backend = f"onnxruntime:{self._session.get_providers()[0]}"
+
+    def _init_openvino(self) -> bool:
+        """About 3x faster than onnxruntime on a CPU, same masks."""
+        try:
+            import cpu_accel
+            if not cpu_accel.available():
+                return False
+            self._ov = cpu_accel.SegmentationModel(self.model_path)
+        except Exception as exc:
+            print(f"OpenVINO segmentation unavailable ({exc!r}); using onnxruntime")
+            self._ov = None
+            return False
+        self.backend = "openvino:CPU"
+        return True
 
     def _init_torchscript(self) -> None:
         import torch
@@ -188,7 +206,9 @@ class RoadSegmenter:
         canvas, _, px, py, nw, nh = self._letterbox(frame)
         x = canvas[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255.0
         x = np.ascontiguousarray(x)
-        if self._session is not None:
+        if self._ov is not None:
+            da, ll = self._ov.run(x)
+        elif self._session is not None:
             da, ll = self._session.run(self._out_names, {self._input_name: x})
         else:
             torch = self._torch
@@ -206,28 +226,34 @@ class RoadSegmenter:
 
     def segment(self, frame: np.ndarray) -> SegmentationResult:
         drivable, lanes = self._raw_masks(frame)
-        # Remove speckle; keep thin lane strokes intact.
-        drivable = cv2.morphologyEx(drivable, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-        # Road cannot continue below the bonnet: clear stray "drivable" pixels
-        # under the lowest road row in front of the camera.
-        span = _drivable_span(drivable, drivable.shape[1] // 2)
-        if span is not None and span[1] < drivable.shape[0] - 1:
-            drivable[span[1] + 2:, :] = 0
-        result = SegmentationResult(drivable=drivable, lane_lines=lanes, ego_polygon=None,
-                                    drivable_ratio=float(drivable.mean()))
-        poly, ok, info = fit_ego_lane(drivable, lanes)
-        result.ego_polygon = poly
-        result.ego_ok = ok
-        result.meta.update(info)
-        result.curves = extract_lane_curves(lanes, poly)
-        result.curves += extract_road_edges(drivable, result.curves)
-        if poly is not None:
-            offset, width = lane_offset(poly, frame.shape[1])
-            result.lane_offset = offset
-            result.lane_width_px = width
-            if ok and abs(offset) > LANE_DEPARTURE_RATIO:
-                result.departure = "RIGHT" if offset > 0 else "LEFT"
-        return result
+        return analyse_masks(drivable, lanes, self.prior)
+
+
+def analyse_masks(drivable: np.ndarray, lanes: np.ndarray, prior: "LanePrior | None" = None) -> SegmentationResult:
+    """Masks -> drivable area, ego lane, lane-line curves and offset."""
+    frame_w = drivable.shape[1]
+    # Remove speckle; keep thin lane strokes intact.
+    drivable = cv2.morphologyEx(drivable, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    # Road cannot continue below the bonnet: clear stray "drivable" pixels
+    # under the lowest road row in front of the camera.
+    span = _drivable_span(drivable, drivable.shape[1] // 2)
+    if span is not None and span[1] < drivable.shape[0] - 1:
+        drivable[span[1] + 2:, :] = 0
+    result = SegmentationResult(drivable=drivable, lane_lines=lanes, ego_polygon=None,
+                                drivable_ratio=float(drivable.mean()))
+    poly, ok, info = fit_ego_lane(drivable, lanes, prior=prior)
+    result.ego_polygon = poly
+    result.ego_ok = ok
+    result.meta.update(info)
+    result.curves = extract_lane_curves(lanes, poly)
+    result.curves += extract_road_edges(drivable, result.curves)
+    if poly is not None:
+        offset, width = lane_offset(poly, frame_w)
+        result.lane_offset = offset
+        result.lane_width_px = width
+        if ok and abs(offset) > LANE_DEPARTURE_RATIO:
+            result.departure = "RIGHT" if offset > 0 else "LEFT"
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -244,11 +270,17 @@ def _drivable_span(drivable: np.ndarray, centre_x: int) -> tuple[int, int] | Non
     """
     h, w = drivable.shape
     half = int(w * 0.2)
-    band = drivable[:, max(0, centre_x - half):min(w, centre_x + half)].mean(axis=1) > 0.10
+    frac = drivable[:, max(0, centre_x - half):min(w, centre_x + half)].mean(axis=1)
+    band = frac > 0.10
     rows = np.flatnonzero(band)
     if rows.size == 0:
         return None
     bottom = int(rows.max())
+    # Rough roads (potholes, puddles) leave the near road only sparsely
+    # labelled; keep going down while there is still some road below.
+    sparse = np.flatnonzero(frac[bottom:] > 0.03)
+    if sparse.size:
+        bottom += int(sparse.max())
     gap_limit = max(2, h // 6)
     top = bottom
     for y in range(bottom, -1, -1):
@@ -259,14 +291,161 @@ def _drivable_span(drivable: np.ndarray, centre_x: int) -> tuple[int, int] | Non
     return top, bottom
 
 
+@dataclass
+class LanePrior:
+    """What recent frames said about the lane, used when one side has no
+    painted line: bottom lane width (fraction of frame width) and the row
+    where the lane boundaries meet (vanishing row, fraction of height).
+    Updated only from frames where both sides are painted lines."""
+    width_ratio: float = 0.0
+    vanish_ratio: float = 0.0
+    samples: int = 0
+    floor_ratio: float = 0.0   # lowest row where road was seen (above the bonnet)
+
+    def observe_floor(self, ratio: float) -> float:
+        """Track how far down the road is visible. A frame where the model
+        labels the near road poorly (potholes, puddles) still gets a lane down
+        to the bonnet line seen in other frames."""
+        self.floor_ratio = max(ratio, self.floor_ratio - 0.002)
+        return self.floor_ratio
+
+    def update(self, width_ratio: float, vanish_ratio: float) -> None:
+        a = 0.3 if self.samples < 5 else 0.1
+        if self.samples == 0:
+            self.width_ratio, self.vanish_ratio = width_ratio, vanish_ratio
+        else:
+            self.width_ratio += a * (width_ratio - self.width_ratio)
+            self.vanish_ratio += a * (vanish_ratio - self.vanish_ratio)
+        self.samples += 1
+
+
+DEFAULT_LANE_WIDTH_RATIO = 0.62   # bottom-row lane width on a typical dashcam
+MAX_BEND_RATIO = 0.08             # quadratic term may move a side by <= 8 % of width
+
+
+def crossing_rows(lanes: np.ndarray) -> np.ndarray:
+    """Rows covered by a zebra crossing or stop line (bool per row).
+
+    A zebra crossing shows up in the lane mask as many short stripes side by
+    side; a stop line as one long horizontal run. Neither is a lane boundary,
+    and stripes look exactly like lane lines to a per-row scan, so rows with
+    either are left out of lane fitting.
+    """
+    h, w = lanes.shape
+    band = lanes[:, int(w * 0.1):int(w * 0.9)]
+    out = np.zeros(h, bool)
+    rows = np.flatnonzero(band.any(axis=1))
+    for y in rows:
+        xs = np.flatnonzero(band[y])
+        breaks = np.flatnonzero(np.diff(xs) > 3)
+        starts = np.concatenate([[0], breaks + 1])
+        ends = np.concatenate([breaks, [xs.size - 1]])
+        lengths = xs[ends] - xs[starts] + 1
+        # Stop line: a long run across the middle of the frame (a kerb or a
+        # line bending away at the side is not one).
+        x0 = xs[starts] + int(w * 0.1)
+        x1 = xs[ends] + int(w * 0.1)
+        across = (lengths > w * 0.15) & (x0 < w * 0.45) & (x1 > w * 0.55)
+        # Zebra: many similar stripes side by side.
+        zebra = len(starts) >= 5 and lengths.sum() > w * 0.12 and lengths.std() < 0.6 * lengths.mean()
+        if across.any() or zebra:
+            out[y] = True
+    # Close small gaps so the whole crossing is covered.
+    if out.any():
+        k = max(3, h // 60)
+        out = np.convolve(out.astype(np.int32), np.ones(k, np.int32), "same") > 0
+    return out
+
+
+def _fit_side(points: list[tuple[int, int]], h: int, w: int) -> np.ndarray | None:
+    """Robust x = f(y) for one lane boundary.
+
+    Straight by default (near the car a lane boundary is a straight line in
+    the image). A curve is used only when the straight fit leaves a clear
+    systematic error, the curve bends one way only across the data (no bulge),
+    and the bend stays small.
+    """
+    if len(points) < EGO_MIN_POINTS_PER_SIDE:
+        return None
+    ys = np.array([p[1] for p in points], np.float64)
+    xs = np.array([p[0] for p in points], np.float64)
+    keep = np.ones(len(ys), bool)
+    lin = None
+    for _ in range(3):
+        if keep.sum() < EGO_MIN_POINTS_PER_SIDE:
+            return None
+        lin = np.polyfit(ys[keep], xs[keep], 1)
+        resid = np.abs(np.polyval(lin, ys) - xs)
+        thr = max(4.0, w * 0.006, 2.5 * float(np.median(resid[keep])))
+        new_keep = resid < thr
+        if np.array_equal(new_keep, keep):
+            break
+        keep = new_keep
+    ys, xs = ys[keep], xs[keep]
+    if len(ys) < EGO_MIN_POINTS_PER_SIDE:
+        return None
+    span = ys.max() - ys.min()
+    lin_err = float(np.median(np.abs(np.polyval(lin, ys) - xs)))
+    if span > h * 0.2 and len(ys) >= 12 and lin_err > max(2.0, w * 0.003):
+        quad = np.polyfit(ys, xs, 2)
+        quad_err = float(np.median(np.abs(np.polyval(quad, ys) - xs)))
+        a, b = quad[0], quad[1]
+        vertex = -b / (2 * a) if abs(a) > 1e-12 else np.inf
+        mid = (ys.max() + ys.min()) / 2.0
+        bend = abs(a) * (span / 2.0) ** 2
+        if (quad_err < 0.6 * lin_err and not (ys.min() - 0.1 * h <= vertex <= ys.max() + 0.1 * h)
+                and bend <= MAX_BEND_RATIO * w):
+            return quad
+    return lin
+
+
+def _road_edge_points(drivable: np.ndarray, rows: np.ndarray, centre: float) -> tuple[list, list]:
+    """Outer left/right edge of the road in front of the camera, per row.
+
+    Uses the road region (connected component) under the centre of the
+    frame and its outermost pixels, so holes inside the road (potholes,
+    puddles, shadows the model missed) do not count as edges. Points where
+    the road reaches the frame border are dropped: there the edge is the
+    image border, not the road's.
+    """
+    h, w = drivable.shape
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(drivable.astype(np.uint8), connectivity=8)
+    if n <= 1:
+        return [], []
+    band = labels[:, int(w * 0.3):int(w * 0.7)]
+    counts = np.bincount(band.ravel(), minlength=n)
+    counts[0] = 0
+    road = labels == int(np.argmax(counts))
+    left, right = [], []
+    for y in rows:
+        xs = np.flatnonzero(road[y])
+        if xs.size < w * 0.05:
+            continue
+        lx, rx = int(xs.min()), int(xs.max())
+        if lx > 2 and lx < centre:
+            left.append((lx, int(y)))
+        if rx < w - 3 and rx > centre:
+            right.append((rx, int(y)))
+    return left, right
+
+
+def _perspective_ok(coeffs: np.ndarray, sign: float, ys: np.ndarray) -> bool:
+    """A left boundary moves left towards the car (dx/dy < 0), a right one
+    moves right; anything else is a kerb-side object, not a lane edge."""
+    slope = np.polyval(np.polyder(coeffs), ys)
+    return bool(np.all(slope * sign > 0.05))
+
+
 def fit_ego_lane(drivable: np.ndarray, lanes: np.ndarray,
-                 k: int = EGO_LANE_ROWS) -> tuple[np.ndarray | None, bool, dict]:
+                 k: int = EGO_LANE_ROWS, prior: LanePrior | None = None) -> tuple[np.ndarray | None, bool, dict]:
     """Fit the camera's own lane from lane-line and drivable masks.
 
     Walking up from the bottom row, take the nearest lane-marking pixel on
-    each side of a running lane centre; fit x = a*y^2 + b*y + c per side (a
-    quadratic follows gentle curves). A side with too few marking pixels is
-    replaced by the drivable-area edge. Returns (polygon, confident, info).
+    each side of a running lane centre (rows on a zebra crossing or stop line
+    are skipped) and fit each side robustly (see _fit_side). A side without
+    a painted line is taken from the road edge when that gives a believable
+    lane width, otherwise built from the other side using the lane width and
+    vanishing row seen in recent frames. Returns (polygon, confident, info).
     """
     h, w = lanes.shape
     centre = w // 2
@@ -274,8 +453,9 @@ def fit_ego_lane(drivable: np.ndarray, lanes: np.ndarray,
     if span is None:
         return None, False, {"reason": "no_road"}
     y_top, y_bottom = span
-    # Lane markings beside a close lead vehicle reach further up than the
-    # visible tarmac, so let them extend the fitted span.
+    road_top = y_top
+    if prior is not None:
+        y_bottom = max(y_bottom, int(prior.observe_floor(y_bottom / h) * h))
     central = lanes[:y_bottom + 1, int(w * 0.15):int(w * 0.85)]
     marked = np.flatnonzero(central.sum(axis=1) > 0)
     if marked.size:
@@ -284,112 +464,168 @@ def fit_ego_lane(drivable: np.ndarray, lanes: np.ndarray,
     if y_bottom - y_top < h * 0.12:
         return None, False, {"reason": "no_road"}
 
-    rows = np.linspace(y_bottom, y_top, 48).astype(int)
+    skip = crossing_rows(lanes)
+    rows = np.linspace(y_bottom, y_top, 56).astype(int)
     left_pts: list[tuple[int, int]] = []
     right_pts: list[tuple[int, int]] = []
-    edge_left: list[tuple[int, int]] = []
-    edge_right: list[tuple[int, int]] = []
     c = float(centre)
     for y in rows:
+        if skip[y]:
+            continue
         row = lanes[y]
         ci = int(c)
-        # A marking under the running centre is a stop line or crossing, not
-        # a lane boundary: skip the row rather than snap a side onto it.
         if row[max(0, ci - 3):ci + 4].any():
             continue
         xs = np.flatnonzero(row)
         lx = xs[xs < c]
         rx = xs[xs > c]
-        # Use the inner edge of the nearest stroke on each side.
         if lx.size:
             left_pts.append((int(lx.max()), int(y)))
         if rx.size:
             right_pts.append((int(rx.min()), int(y)))
         if lx.size and rx.size:
             c = 0.7 * c + 0.3 * (lx.max() + rx.min()) / 2.0
-        d = np.flatnonzero(drivable[y])
-        if d.size:
-            edge_left.append((int(d.min()), int(y)))
-            edge_right.append((int(d.max()), int(y)))
 
-    def fit(points: list[tuple[int, int]], allow_curve: bool = True) -> np.ndarray | None:
-        if len(points) < EGO_MIN_POINTS_PER_SIDE:
-            return None
-        ys = np.array([p[1] for p in points], dtype=np.float32)
-        xs = np.array([p[0] for p in points], dtype=np.float32)
-        span = float(ys.max() - ys.min())
-        deg = 2 if allow_curve and span > h * 0.2 and len(points) >= 10 else 1
-        try:
-            coeffs = np.polyfit(ys, xs, deg)
-            resid = np.abs(np.polyval(coeffs, ys) - xs)
-            keep = resid < max(6.0, np.percentile(resid, 80) * 1.5)
-            if keep.sum() >= EGO_MIN_POINTS_PER_SIDE and keep.sum() < len(points):
-                ys, xs = ys[keep], xs[keep]
-                coeffs = np.polyfit(ys, xs, deg)
-        except Exception:
-            return None
-        if deg == 2:
-            # Bound the bend: the quadratic term may move the line by at most
-            # 15 % of the frame width across the fitted span, otherwise a
-            # crossing or stop line has bent it into nonsense.
-            mid = (ys.max() + ys.min()) / 2.0
-            bend = abs(coeffs[0]) * ((ys.max() - mid) ** 2)
-            if bend > 0.15 * w:
-                coeffs = np.polyfit(ys, xs, 1)
-        return coeffs
+    lf = _fit_side(left_pts, h, w)
+    rf = _fit_side(right_pts, h, w)
+    eval_ys = np.linspace(y_top, y_bottom, 8)
+    if lf is not None and rf is not None:
+        # A side leaning the "wrong" way (left line running right towards the
+        # car) is only real in a bend, where both lines still meet at a
+        # vanishing point above the road. Otherwise it is a crossing stripe or
+        # a pavement edge: drop it. Near the car a real line leans the wrong
+        # way only slightly.
+        sl = float(np.polyval(np.polyder(lf), y_bottom))
+        sr = float(np.polyval(np.polyder(rf), y_bottom))
+        if sl > 0.05 or sr < -0.05:
+            xl, xr = float(np.polyval(lf, y_bottom)), float(np.polyval(rf, y_bottom))
+            vy = y_bottom - (xr - xl) / (sr - sl) if sr - sl > 1e-3 else -np.inf
+            if not (-0.1 * h <= vy <= y_top) or max(sl, -sr) > 0.8:
+                if sl > 0.05:
+                    lf = None
+                if sr < -0.05:
+                    rf = None
+    sources = {"left": "lane_line" if lf is not None else "",
+               "right": "lane_line" if rf is not None else ""}
+    tops = [min(p[1] for p in pts) for f, pts in ((lf, left_pts), (rf, right_pts)) if f is not None]
 
-    def shape_ok(lxs: np.ndarray, rxs: np.ndarray) -> bool:
-        widths = rxs - lxs
-        if widths[-1] <= 0:
-            return False
-        # Perspective: the lane must not get noticeably wider towards the top.
-        return bool(np.all(np.diff(widths) >= -0.04 * w))
+    # Road edges for the sides without a painted line.
+    if lf is None or rf is None:
+        el, er = _road_edge_points(drivable, np.linspace(y_bottom, road_top, 56).astype(int), centre)
+        for side, pts, sign in (("left", el, -1.0), ("right", er, 1.0)):
+            if sources[side]:
+                continue
+            f = _fit_side(pts, h, w)
+            if f is not None and f.shape[0] == 3:
+                f = np.polyfit([p[1] for p in pts], [p[0] for p in pts], 1)
+            if f is not None and _perspective_ok(f, sign, eval_ys):
+                if side == "left":
+                    lf = f
+                else:
+                    rf = f
+                sources[side] = "road_edge"
+                tops.append(min(p[1] for p in pts))
 
-    lf = fit(left_pts)
-    rf = fit(right_pts)
-    sources = {"left": "lane_line" if lf is not None else "road_edge",
-               "right": "lane_line" if rf is not None else "road_edge"}
-    if lf is None:
-        lf = fit(edge_left)
-    if rf is None:
-        rf = fit(edge_right)
+    prior_w = prior.width_ratio if prior is not None and prior.samples >= 3 else 0.0
+    prior_v = prior.vanish_ratio if prior is not None and prior.samples >= 3 else 0.0
+
+    def width_ok(a: np.ndarray, b: np.ndarray) -> bool:
+        wb = float(np.polyval(b, y_bottom) - np.polyval(a, y_bottom))
+        lo, hi = w * EGO_MIN_WIDTH_RATIO, w * EGO_MAX_WIDTH_RATIO
+        if prior_w:
+            lo, hi = max(lo, prior_w * w / 1.6), min(hi, prior_w * w * 1.6)
+        return lo <= wb <= hi
+
+    # A painted line plus a road edge that would make an implausibly wide or
+    # narrow lane (a multi-lane road, a pavement) -> build that side instead.
+    for side in ("left", "right"):
+        other = "right" if side == "left" else "left"
+        if sources[side] == "road_edge" and sources[other] == "lane_line" and not width_ok(lf, rf):
+            if side == "left":
+                lf = None
+            else:
+                rf = None
+            sources[side] = ""
+
+    if (lf is None) != (rf is None) and sources["left" if lf is not None else "right"] == "lane_line" and prior_w:
+        # One painted line: mirror it across the lane, converging at the
+        # vanishing row (from recent frames, else just above the road's top).
+        known = lf if lf is not None else rf
+        vy = prior_v * h if prior_v else max(0.0, road_top - 0.03 * h)
+        width_b = float(np.clip(prior_w, 0.4, 0.9)) * w
+        x_b = float(np.polyval(known, y_bottom))
+        x_v = float(np.polyval(known, vy)) if known.shape[0] == 2 else float(np.polyval(known[-2:], vy))
+        sign = 1.0 if lf is not None else -1.0
+        other = np.polyfit([vy, y_bottom], [x_v, x_b + sign * width_b], 1)
+        if lf is None:
+            lf = other
+            sources["left"] = "estimated"
+        else:
+            rf = other
+            sources["right"] = "estimated"
+
+    if "lane_line" not in sources.values() and (lf is not None or rf is not None):
+        # Unmarked road: show a lane-wide corridor ahead of the camera that
+        # runs to the road's vanishing point (where its edges meet).
+        if lf is not None and rf is not None and (np.polyval(np.polyder(rf), y_bottom) - np.polyval(np.polyder(lf), y_bottom)) > 1e-3:
+            dl, dr = np.polyval(np.polyder(lf), y_bottom), np.polyval(np.polyder(rf), y_bottom)
+            xl, xr = np.polyval(lf, y_bottom), np.polyval(rf, y_bottom)
+            vy = float(y_bottom - (xr - xl) / (dr - dl))
+            vx = float(np.polyval(lf, vy))
+        else:
+            vy = max(0.0, road_top - 0.02 * h)
+            vx = float(np.polyval(lf if lf is not None else rf, vy))
+        if not (0.0 <= vy < y_bottom - 0.15 * h) or not (-0.2 * w < vx < 1.2 * w):
+            return None, False, {"reason": "no_boundaries", **sources}
+        half_b = (prior_w or DEFAULT_LANE_WIDTH_RATIO) * w / 2.0
+        lf = np.polyfit([vy, y_bottom], [vx, centre - half_b], 1)
+        rf = np.polyfit([vy, y_bottom], [vx, centre + half_b], 1)
+        sources = {"left": "road_corridor", "right": "road_corridor"}
+        tops = [int(vy + 0.3 * (y_bottom - vy))]
+
     if lf is None or rf is None:
         return None, False, {"reason": "no_boundaries", **sources}
 
-    # Do not extrapolate a boundary above where its evidence ends: a
-    # quadratic swings wildly outside its data.
-    used_l = left_pts if sources["left"] == "lane_line" else edge_left
-    used_r = right_pts if sources["right"] == "lane_line" else edge_right
-    evidence_top = max(min(p[1] for p in used_l), min(p[1] for p in used_r))
-    y_top = max(y_top, int(evidence_top))
+    # Do not extend a boundary far above where its evidence ends.
+    if tops:
+        y_top = max(y_top, int(max(tops)) if len(tops) > 1 else int(tops[0]))
     if y_bottom - y_top < h * 0.08:
         return None, False, {"reason": "short_evidence", **sources}
     ys = np.linspace(y_top, y_bottom, k)
     lxs = np.polyval(lf, ys)
     rxs = np.polyval(rf, ys)
-    if not shape_ok(lxs, rxs):
-        # Retry with straight boundaries before giving up.
-        pts_l = left_pts if sources["left"] == "lane_line" else edge_left
-        pts_r = right_pts if sources["right"] == "lane_line" else edge_right
-        lf2, rf2 = fit(pts_l, False), fit(pts_r, False)
-        if lf2 is None or rf2 is None:
-            return None, False, {"reason": "bad_shape", **sources}
-        lf, rf = lf2, rf2
-        lxs = np.polyval(lf, ys)
-        rxs = np.polyval(rf, ys)
-    if np.any(rxs - lxs <= 2):
-        # Boundaries cross before the top: trim the rows where they do.
-        valid = rxs - lxs > max(4.0, w * 0.02)
-        if valid.sum() < 3:
-            return None, False, {"reason": "crossed", **sources}
+    valid = rxs - lxs > max(4.0, w * 0.02)
+    if not valid[-1] or valid.sum() < 3:
+        return None, False, {"reason": "crossed", **sources}
+    if not valid.all():
         ys = np.linspace(ys[valid].min(), y_bottom, k)
         lxs = np.polyval(lf, ys)
         rxs = np.polyval(rf, ys)
-    if not shape_ok(lxs, rxs):
+    widths = rxs - lxs
+    if not np.all(np.diff(widths) >= -0.01 * w):
         return None, False, {"reason": "bad_shape", **sources}
-    bottom_width = float(rxs[-1] - lxs[-1])
+    bottom_width = float(widths[-1])
+    if sources["left"] == "road_edge" and sources["right"] == "road_edge" and bottom_width > w * EGO_MAX_WIDTH_RATIO:
+        # Unmarked road wider than a lane: keep a lane-wide band around the
+        # camera that still converges with the road.
+        mid = (lxs + rxs) / 2.0
+        scale = (w * EGO_MAX_WIDTH_RATIO * 0.8) / bottom_width
+        half = widths * scale / 2.0
+        cx = mid + (centre - mid[-1]) * (ys - ys[0]) / max(1.0, ys[-1] - ys[0])
+        lxs, rxs = cx - half, cx + half
+        bottom_width = float(rxs[-1] - lxs[-1])
     if not (w * EGO_MIN_WIDTH_RATIO <= bottom_width <= w * EGO_MAX_WIDTH_RATIO):
-        return None, False, {"reason": "implausible_width", **sources}
+        return None, False, {"reason": "implausible_width", "width_ratio": round(bottom_width / w, 3), **sources}
+
+    if prior is not None and sources["left"] == "lane_line" and sources["right"] == "lane_line":
+        dl = lf[-2] if lf.shape[0] == 2 else np.polyval(np.polyder(lf), y_bottom)
+        dr = rf[-2] if rf.shape[0] == 2 else np.polyval(np.polyder(rf), y_bottom)
+        if dr - dl > 1e-3:
+            # Rows where the two (local) lines meet.
+            xl, xr = np.polyval(lf, y_bottom), np.polyval(rf, y_bottom)
+            vy = y_bottom - (xr - xl) / (dr - dl)
+            if 0.15 * h < vy < y_bottom - 0.1 * h:
+                prior.update(bottom_width / w, vy / h)
 
     lxs = np.clip(lxs, -w, 2 * w)
     rxs = np.clip(rxs, -w, 2 * w)
@@ -602,6 +838,39 @@ def extract_road_edges(drivable: np.ndarray, lane_curves: list[LaneCurve]) -> li
         if not near_line:
             out.append(curve)
     return out
+
+
+def sync_ego_curves(curves: list[LaneCurve], polygon: np.ndarray | None, visible: bool) -> list[LaneCurve]:
+    """Draw the car's own lane lines from the tracked (smoothed) ego lane.
+
+    Per-frame traced curves wobble and can disagree with the ego lane shown
+    underneath them. The two ego lines are replaced by the tracked lane's
+    sides (keeping whether each was dashed); other lines that duplicate them
+    are dropped. Lines of neighbouring lanes are kept as traced.
+    """
+    dashed = {c.role: c.dashed for c in curves if c.role in ("ego_left", "ego_right")}
+    rest = [c for c in curves if c.role not in ("ego_left", "ego_right")]
+    if polygon is None or not visible or len(polygon) < 4:
+        return rest
+    left, right = lane_sides(polygon)
+    sides = [np.asarray(left, np.float32), np.asarray(right, np.float32)]
+    if len(sides[0]):
+        w_est = float(abs(sides[1][-1, 0] - sides[0][-1, 0])) or 1.0
+    else:
+        return rest
+    kept = []
+    for c in rest:
+        dup = False
+        for side in sides:
+            ys = np.clip(c.points[:, 1], side[0, 1], side[-1, 1])
+            if np.median(np.abs(np.interp(ys, side[:, 1], side[:, 0]) - c.points[:, 0])) < 0.08 * w_est:
+                dup = True
+                break
+        if not dup:
+            kept.append(c)
+    kept.append(LaneCurve(points=sides[0], role="ego_left", dashed=dashed.get("ego_left", False)))
+    kept.append(LaneCurve(points=sides[1], role="ego_right", dashed=dashed.get("ego_right", False)))
+    return kept
 
 
 def curves_to_norm(curves: list[LaneCurve], w: int, h: int) -> list[dict]:
